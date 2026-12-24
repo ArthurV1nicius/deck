@@ -109,6 +109,8 @@ def validar_acao(b):
     if len(chaves) != 1:
         raise Erro("escolha uma ação" if not chaves else "tem mais de uma ação")
     k, v = chaves[0], b[chaves[0]]
+    if "por_cima" in b and (k != "tela" or type(b["por_cima"]) is not bool):
+        raise Erro("só um botão que abre uma tela pode abrir por cima")
     if k == "passos":
         return validar_passos(v)
     if "modo" in b and (b["modo"] not in ("ligar", "desligar") or not (

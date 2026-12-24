@@ -234,7 +234,7 @@ class Documento {
     if ('painel' in acao) return this.comCidade({...acao});
     if (acao.obs === 'cenas') return {nome: 'Cenas', ...acao};
     const k = chaveAcao(b), antes = k ? this.catalogo.sugestao(b) : {nome: '', icone: '', cor: ''};
-    const nova = {...sem(b, k, 'modo', 'programa', 'fonte', 'em', 'repetir', 'segurar'), ...acao};
+    const nova = {...sem(b, k, 'modo', 'programa', 'fonte', 'em', 'repetir', 'segurar', 'por_cima'), ...acao};
     const s = this.catalogo.sugestao(nova), icone = nova.icone || '';
     if (s.nome && ['', antes.nome].includes(nova.nome || '')) nova.nome = s.nome;
     const doPrograma = antes.app && (icone.startsWith('img:') || jogoDe(b) && icone === 'steam');

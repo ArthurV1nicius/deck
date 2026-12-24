@@ -25,17 +25,21 @@ class Celular(unittest.TestCase):
                     faz(0, 0, "toque"), faz(2, 0, "segura", segurar=True), faz(4, 0, "repete", repetir=True),
                     botao(6, 0, tela="p1") | {"nome": "Pasta"},
                     botao(8, 0, passos=[{"espera": 0.1}, {"comando": escrever("passo")}, {"espera": 30},
-                                        {"comando": escrever("nunca")}]) | {"nome": "Várias"}]},
+                                        {"comando": escrever("nunca")}]) | {"nome": "Várias"},
+                    botao(0, 2, tela="p2", por_cima=True) | {"nome": "Mais"},
+                    botao(2, 2, tela="som", por_cima=True) | {"nome": "Ver som"}]},
                 {"nome": "Música", "programas": ["spotify"], "botoes": [
                     {"x": 0, "y": 0, "painel": "spotify", "w": 4, "h": 6}, botao(4, 0, spotify="tocar") | {"nome": "Play"}]},
-                {"nome": "Som", "botoes": [{"x": 0, "y": 0, "painel": "volumes", "w": 6, "h": 6},
+                {"nome": "Som", "id": "som", "botoes": [{"x": 0, "y": 0, "painel": "volumes", "w": 6, "h": 6},
                                            {"x": 6, "y": 0, "painel": "saidas", "w": 4, "h": 6}]},
                 {"nome": "PC", "botoes": [{"x": 0, "y": 0, "painel": "cpu", "w": 5, "h": 3},
                                           {"x": 5, "y": 0, "painel": "obs", "w": 5, "h": 6},
                                           {"x": 0, "y": 3, "painel": "relogio", "w": 3, "h": 3},
                                           botao(3, 3, abrir="nada") | {"nome": "Programa"}]},
                 {"nome": "Jogos", "botoes": [{"x": 0, "y": 0, "painel": "jogos", "w": 10, "h": 6}]},
-                {"nome": "Dentro", "id": "p1", "pasta": True, "botoes": [faz(0, 0, "dentro")]}]
+                {"nome": "Dentro", "id": "p1", "pasta": True, "botoes": [faz(0, 0, "dentro")]},
+                {"nome": "Mais", "id": "p2", "pasta": True, "botoes": [
+                    faz(4, 2, "perto"), botao(6, 2, abrir="nada") | {"nome": "Abre algo"}, faz(4, 4, "abaixo")]}]
             env = apoio.ambiente(pasta)
             dados = pasta / "dados/deck"
             dados.mkdir(parents=True)

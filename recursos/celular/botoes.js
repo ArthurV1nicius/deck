@@ -136,7 +136,10 @@ function criar(b, url) {
   /** Devolve false se o toque não pôde valer. */
   const apertar = () => {
     if (b.abre !== undefined) {
-      b.abre == null ? avisar('Esta tela não existe mais') : abrirTela(b.abre);
+      const r = e.getBoundingClientRect();
+      if (b.abre == null) avisar('Esta tela não existe mais');
+      else if (b.por_cima) abrirPorCima(b.abre, {x: r.x + r.width / 2, y: r.y + r.height / 2});
+      else abrirTela(b.abre);
       return true;
     }
     if (andando.has(url)) {
@@ -164,6 +167,8 @@ function criar(b, url) {
       if (d.texto) avisar(d.texto, false, true);
       if (d.aberto) esquecer(fila); // era um programa, e já abriu: quem tocou de novo só estava com pressa
       if (d.sequencia) return await seguir(d.sequencia);
+      // Abriu alguma coisa no PC: o cartão já serviu. Volume, música e OBS continuam à mão.
+      if (!b.fila && !b.obs && cima?.s.contains(e)) fecharCima();
       if (alvo != null) {
         pendente[b.estado] = {alvo, ate: Date.now() + 15000};
         pintar();

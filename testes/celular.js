@@ -203,6 +203,89 @@ const vezes = nome => {
     assert.ok(await p.locator('#voltar').isHidden());
   });
 
+  await etapa('botões por cima da tela', async () => {
+    const cartao = p.locator('.cima'), fora = () => p.locator('#fundo').tap({position: {x: 790, y: 300}});
+    const aberto = () => cartao.count(), pontos = () => p.locator('footer .p:not([hidden])').count();
+    await botao('Mais').tap();
+    await p.waitForTimeout(400);
+    assert.equal(await tela(), 'Principal', 'a tela de trás não muda');
+    const r = await p.evaluate(() => {
+      const c = document.querySelector('.cima').getBoundingClientRect(), t = document.querySelector('.b').getBoundingClientRect();
+      return {dentro: c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight, colunas: c.width / t.width,
+        cabem: [...document.querySelectorAll('.cima .b')].every(b => {
+          const q = b.getBoundingClientRect();
+          return q.left > c.left && q.right < c.right && q.top > c.top && q.bottom < c.bottom;
+        })};
+    });
+    assert.ok(r.dentro && r.cabem && r.colunas < 2.5, `do tamanho dos botões que tem: ${JSON.stringify(r)}`);
+
+    // O que abre alguma coisa no PC fecha o cartão; o resto continua à mão.
+    await botao('perto').tap();
+    await espera(() => vezes('perto'), 1);
+    await p.waitForTimeout(200);
+    assert.equal(await aberto(), 1);
+    await dedos(botao('abaixo'), [0, -20, -60, -250, -480].map(x => ({0: [x, 0]})));
+    await p.waitForTimeout(500);
+    assert.deepEqual([await tela(), vezes('abaixo'), await aberto()], ['Principal', 0, 1], 'deslizar no cartão não faz nada');
+    await p.route('**/apertar/6/1', r => r.fulfill({json: {ok: true}}));
+    await botao('Abre algo').tap();
+    await espera(aberto, 0);
+
+    // Fecha tocando fora ou em Voltar. Quem toca duas vezes com pressa não aciona o que apareceu embaixo do dedo.
+    for (let i = 0; i < 2; i++) await dedos(botao('Mais').first(), [{0: [0, 0]}], 5);
+    await p.waitForTimeout(500);
+    assert.deepEqual([await aberto(), vezes('perto'), vezes('abaixo')], [1, 1, 0]);
+    await fora();
+    await espera(aberto, 0);
+    assert.ok(await p.locator('#voltar').isHidden() && await p.locator('#fundo').isHidden());
+
+    // Uma tela que também aparece ao deslizar continua no lugar dela.
+    const antes = await pontos();
+    await botao('Ver som').tap();
+    await p.locator('.cima .mix').waitFor();
+    assert.deepEqual([await tela(), await pontos()], ['Principal', antes]);
+    await p.waitForTimeout(350);
+    await p.locator('#voltar').tap();
+    await espera(aberto, 0);
+    await irPara(2);
+    assert.equal(await tela(), 'Som');
+
+    // O celular gira com o cartão aberto: a tela de trás e o cartão continuam.
+    await irPara(0);
+    await botao('Mais').tap();
+    for (const [width, height] of [[360, 740], [800, 360]]) {
+      await p.setViewportSize({width, height});
+      await p.waitForTimeout(300);
+      const c = await cartao.boundingBox();
+      assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.width <= width && c.y + c.height <= height, JSON.stringify(c));
+      assert.equal(await tela(), 'Principal');
+    }
+    // Os botões mudam no editor com o cartão aberto.
+    await p.route('**/api/botoes', async r => {
+      const d = await (await r.fetch()).json();
+      d.paginas[6].botoes[0].nome = 'outro nome';
+      await r.fulfill({json: d});
+    });
+    await p.locator('.cima').getByText('outro nome').waitFor();
+    await p.unroute('**/api/botoes');
+    await p.locator('.cima').getByText('perto').waitFor();
+    await fora();
+    await espera(aberto, 0);
+  });
+
+  await etapa('girar o celular', async () => {
+    for (const n of [1, 3]) {
+      await irPara(n);
+      const antes = await tela();
+      for (const [width, height] of [[360, 740], [800, 360]]) {
+        await p.setViewportSize({width, height});
+        await p.waitForTimeout(300);
+        assert.equal(await tela(), antes);
+      }
+    }
+    await irPara(0);
+  });
+
   await etapa('player do Spotify', async () => {
     await irPara(1);
     const [i, f] = [0, 1].map(n => p.locator('.tempos span').nth(n));

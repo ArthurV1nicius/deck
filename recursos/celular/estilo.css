@@ -59,6 +59,53 @@ section {
     grid-template: repeat(5, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
   }
 }
+/* Os botões de outra tela por cima desta, em um cartão. */
+#fundo {
+  position: fixed;
+  z-index: 3;
+  inset: 0;
+  background: rgb(5 6 8 / 0.62);
+  animation: aparecer 0.15s;
+}
+.grade.cima {
+  position: fixed;
+  z-index: 4;
+  grid-template: none / repeat(var(--n), var(--cw));
+  grid-auto-rows: var(--ch);
+  padding: 12px;
+  border-radius: 26px;
+  background: #1a1c21;
+  box-shadow:
+    inset 0 0 0 1px #33363d,
+    0 16px 48px rgb(0 0 0 / 0.6);
+  touch-action: none;
+  animation: surgir 0.16s ease-out;
+}
+.cima .t {
+  background: var(--c, #2f3239);
+}
+.cima .b {
+  touch-action: none;
+}
+.chegando {
+  pointer-events: none;
+}
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes surgir {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grade.cima {
+    animation: none;
+  }
+}
 .faixa {
   min-width: 0;
   min-height: 0;
@@ -908,6 +955,7 @@ footer button:focus-visible {
 }
 footer {
   position: relative;
+  z-index: 4;
   display: flex;
   justify-content: center;
   height: 36px;
@@ -964,6 +1012,7 @@ footer {
 }
 #aviso {
   position: fixed;
+  z-index: 5;
   left: 50%;
   transform: translateX(-50%);
   max-width: 90%;

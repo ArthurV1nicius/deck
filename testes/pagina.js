@@ -218,6 +218,38 @@ const ler = () => JSON.parse(fs.readFileSync(arquivo, 'utf8'));
     assert.ok(fs.existsSync(path.join(pasta, 'acionado')));
   });
 
+  await etapa('botões por cima da tela', async () => {
+    const telas = () => p.locator('[data-tela]').count(), antes = await telas();
+    const b = () => p.evaluate(() => doc.botao), porCima = p.getByLabel('Abrir por cima desta tela');
+    await p.locator('[data-tela="2"]').click();
+    await p.locator('.vago').first().click();
+    await janela().locator('[data-chave=tela]').click();
+    await janela().getByRole('option', {name: 'Criar botões que abrem por cima'}).click();
+    await janela().getByRole('button', {name: 'Usar', exact: true}).click();
+    await p.locator('#opcoes').getByText('Abrir por cima: Pasta').waitFor();
+    assert.deepEqual([await telas(), (await b()).por_cima, await porCima.isChecked()], [antes + 1, true, true]);
+    // Um botão que já trocava de tela passa a abrir por cima, e volta.
+    await porCima.click();
+    assert.ok(!('por_cima' in await b()));
+    await p.locator('#opcoes').getByText('Abrir pasta: Pasta').waitFor();
+    await porCima.click();
+    assert.equal((await b()).por_cima, true);
+    await campo('irTela').click();
+    assert.equal(await campo('nomeTela').inputValue(), 'Pasta');
+    await p.locator('#salvar').click();
+    await aviso('Salvo');
+    assert.ok(ler().paginas[2].botoes.some(x => x.por_cima && x.tela === ler().paginas.at(-1).id));
+    // Com outra ação, a opção some do botão.
+    await p.evaluate(() => doc.selecionar(2, doc.cfg.paginas[2].botoes.length - 1));
+    await campo('trocarAcao').click();
+    await janela().locator('[data-chave=comando]').click();
+    await janela().locator('.lado input').fill('echo');
+    await janela().getByRole('button', {name: 'Usar', exact: true}).click();
+    await espera(async () => { const {comando, por_cima} = await b(); return [comando, por_cima] }, ['echo', undefined]);
+    for (let i = 0; i < 4; i++) await p.locator('#desfazer').click();  // sem o botão nem a pasta
+    assert.equal(await telas(), antes);
+  });
+
   await etapa('escolher arquivo', async () => {
     fs.mkdirSync(path.join(pasta, 'Documentos'));
     await p.locator('[data-tela="2"]').click();

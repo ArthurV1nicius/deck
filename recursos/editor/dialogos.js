@@ -347,9 +347,11 @@ function escolherAcao(b, emSequencia = false) {
     tela(j) {
       const lista = j.lista();
       for (const p of doc.cfg.paginas) if (p !== doc.pagina)
-        lista.linha(p.nome, {tela: p}, simbolo(p.pasta ? 'pasta' : 'cena'), p.pasta ? 'Pasta' : 'Tela',
+        lista.linha(p.nome, {tela: p, ...(b.por_cima && {por_cima: true})}, simbolo(p.pasta ? 'pasta' : 'cena'), p.pasta ? 'Pasta' : 'Tela',
           !!p.id && b.tela === p.id);
       lista.linha('Criar uma pasta nova', {tela: null}, simbolo('pasta'), 'Uma tela escondida, que só abre por este botão');
+      if (!emSequencia) lista.linha('Criar botões que abrem por cima', {tela: null, por_cima: true}, simbolo('pasta'),
+        'Uma pasta nova que aparece sobre a tela, sem sair dela');
       j.lado.append(lista.e);
     },
     passos(j) {

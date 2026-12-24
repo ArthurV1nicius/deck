@@ -2,12 +2,15 @@
 // Pastas são telas escondidas: só aparecem quando um botão, uma sequência ou o programa em uso as abre.
 let pasta = null,
   volta = []; // pasta: id da que está aberta; volta: o que mostrar ao sair de cada uma
-const visiveis = () => [...main.children].filter(s => !s.hidden);
+const visiveis = () => [...main.children].filter(s => !s.hidden && s !== cima?.s);
 const telaAtual = () => Math.round(main.scrollLeft / (main.clientWidth || 1)),
   secaoAtual = () => visiveis()[telaAtual()];
 
+const escondida = s => (pasta == null ? s.pasta : s.dono !== pasta);
+
 function mostrarTelas() {
-  for (const s of main.children) s.hidden = s.ponto.hidden = pasta == null ? s.pasta : s.dono !== pasta;
+  fecharCima();
+  for (const s of main.children) s.hidden = s.ponto.hidden = escondida(s);
   $('#voltar').hidden = pasta == null;
   // Sem outra tela para deslizar, o dedo que escorrega de lado também vale como toque.
   main.classList.toggle('uma', visiveis().length === 1);
@@ -18,7 +21,92 @@ function irPara(s, suave) {
   marcar();
 }
 
+// --- por cima: os botões de outra tela em um cartão, sem sair da atual ---
+let cima = null; // {s: a tela no cartão, vaga: o que guarda o lugar dela entre as outras, de: onde o dedo tocou}
+const fundo = $('#fundo');
+
+/** n: número da tela; de: {x, y} do botão que abre, de onde o cartão sai; refeito: ele já estava aberto. */
+function abrirPorCima(n, de, refeito = false) {
+  const p = paginasAtuais[n],
+    partes = [...main.children].filter(s => s.dataset.pag === String(n)),
+    [s] = partes;
+  if (!p || secaoAtual()?.dono === p.id) return fecharCima();
+  if (!s.children.length) return avisar(`${p.nome} ainda não tem botões`);
+  if (partes.length > 1) return abrirTela(n); // tem mais de uma tela de botões: não cabe em um cartão
+  fecharCima();
+  let vaga = null;
+  if (!s.hidden) {
+    // Uma tela que também aparece ao deslizar: sem algo no lugar, as outras andariam.
+    vaga = Object.assign(el('section'), {ponto: s.ponto, dono: s.dono, pasta: s.pasta});
+    s.before(vaga);
+  }
+  cima = {s, vaga, de, quando: refeito ? 0 : Date.now()};
+  s.classList.add('cima');
+  s.hidden = fundo.hidden = $('#voltar').hidden = false;
+  arrumarCima();
+  if (refeito) return s.style.setProperty('animation', 'none');
+  s.classList.add('chegando');
+  // O segundo toque de quem tocou duas vezes com pressa não pode cair em um botão do cartão.
+  setTimeout(() => s.classList.remove('chegando'), 300);
+}
+
+function fecharCima() {
+  if (!cima) return;
+  const {s, vaga} = cima;
+  cima = null;
+  s.classList.remove('cima', 'chegando');
+  s.removeAttribute('style');
+  for (const e of s.children) e.style.setProperty('--area', area(...e.lugar));
+  vaga?.remove();
+  s.hidden = escondida(s);
+  fundo.hidden = true;
+  $('#voltar').hidden = pasta == null;
+}
+
+/** O cartão fica do tamanho dos botões que tem, com as células iguais às da tela, e perto do botão que o abriu. */
+function arrumarCima() {
+  if (!cima) return;
+  const {s, de} = cima,
+    vao = 8,
+    borda = 12,
+    emPe = matchMedia('(orientation: portrait)').matches,
+    lugares = [...s.children].map(e => e.lugar),
+    menor = i => Math.min(...lugares.map(l => (i ? l[i] % LINHAS : l[i]))),
+    x0 = menor(0),
+    y0 = menor(1),
+    lado = parseFloat(getComputedStyle(secaoAtual()).paddingLeft),
+    tela = main.getBoundingClientRect(),
+    largura = tela.width - 2 * lado,
+    altura = tela.height - 10,
+    celula = (total, n, usadas) =>
+      Math.min((total - vao * (n - 1)) / n, (total - 2 * borda - vao * (usadas - 1)) / usadas) + 'px';
+  // Em pé as peças se acomodam sozinhas, em até 6 colunas; deitado, cada uma fica onde está no editor.
+  const larguras = lugares.map(l => (l[2] > 3 ? 6 : l[2])),
+    colunas = emPe
+      ? Math.min(6, Math.max(...larguras, larguras.reduce((a, b) => a + b)))
+      : Math.max(...lugares.map(l => l[0] + l[2])) - x0;
+  s.style.setProperty('--n', colunas);
+  s.style.setProperty('--cw', celula(largura, emPe ? 6 : COLUNAS, colunas));
+  for (const e of s.children) {
+    const [x, y, w, h] = e.lugar;
+    e.style.setProperty('--area', area(x - x0, (y % LINHAS) - y0, w, h));
+  }
+  const linhas = getComputedStyle(s).gridTemplateRows.split(' ').length;
+  s.style.setProperty('--ch', celula(altura, emPe ? COLUNAS : LINHAS, linhas));
+  const perto = (centro, tamanho, de, ate) => Math.max(de, Math.min(centro - tamanho / 2, ate - tamanho)),
+    esquerda = perto(de.x, s.offsetWidth, lado, tela.width - lado),
+    topo = perto(de.y, s.offsetHeight, tela.top + 10, tela.bottom);
+  s.style.left = esquerda + 'px';
+  s.style.top = topo + 'px';
+  s.style.transformOrigin = `${de.x - esquerda}px ${de.y - topo}px`;
+}
+
+fundo.onclick = () => {
+  if (cima && Date.now() - cima.quando > 300) fecharCima();
+};
+
 function abrirTela(n) {
+  fecharCima();
   const p = paginasAtuais[n],
     atual = secaoAtual();
   if (!p || atual?.dataset.pag === String(n)) return;
@@ -38,6 +126,7 @@ function abrirTela(n) {
 }
 
 $('#voltar').onclick = () => {
+  if (cima) return fecharCima();
   const v = volta.pop();
   pasta = v?.pasta ?? null;
   mostrarTelas();
@@ -68,6 +157,8 @@ function marcar() {
 let paginasAtuais = [];
 
 function desenhar(paginas) {
+  const cartao = cima && {id: cima.s.dono, de: cima.de};
+  fecharCima();
   const antes = telaAtual();
   paginasAtuais = paginas;
   if (pasta != null && !paginas.some(p => p.pasta && p.id === pasta)) {
@@ -92,7 +183,10 @@ function desenhar(paginas) {
     d.setAttribute('aria-label', nome);
     s.pasta = p.pasta;
     s.dono = p.id;
-    d.onclick = () => main.scrollTo({left: s.offsetLeft, behavior: 'smooth'});
+    d.onclick = () => {
+      fecharCima();
+      main.scrollTo({left: s.offsetLeft, behavior: 'smooth'});
+    };
     main.append(s);
     rodape.insertBefore(d, cheia);
   };
@@ -104,6 +198,7 @@ function desenhar(paginas) {
       // Cada tela busca só os dados das peças que mostra.
       s.ler = new Set();
       const por = (e, x, y, w, h) => {
+        e.lugar = [x, y, w, h];
         e.style.setProperty('--area', area(x, y, w, h));
         e.style.setProperty('--w', w > 3 ? 6 : w);
         e.style.setProperty('--h', h);
@@ -153,4 +248,7 @@ function desenhar(paginas) {
   pintarPc();
   pintarClima();
   pintarJogos();
+  // Os botões mudaram no editor com o cartão aberto: ele continua, já com a mudança.
+  const n = cartao ? paginas.findIndex(p => p.id === cartao.id) : -1;
+  if (n >= 0) abrirPorCima(n, cartao.de, true);
 }

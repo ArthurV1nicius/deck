@@ -74,12 +74,22 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-main.addEventListener('scroll', marcar, {passive: true});
-let larg = 0;
+let larg = 0,
+  parada = 0; // o número da tela à vista, para continuar nela quando o celular gira
+main.addEventListener(
+  'scroll',
+  () => {
+    // Ao girar, o navegador mexe na posição antes de o Deck saber da largura nova: essa não vale.
+    if (main.clientWidth === larg) parada = telaAtual();
+    marcar();
+  },
+  {passive: true}
+);
 new ResizeObserver(() => {
-  const a = larg ? Math.round(main.scrollLeft / larg) : 0;
   larg = main.clientWidth;
-  main.scrollLeft = a * larg;
+  main.scrollTo({left: parada * larg, behavior: 'instant'});
+  marcar();
+  arrumarCima();
 }).observe(main);
 cheia.onclick = async () => {
   try {
@@ -156,7 +166,7 @@ async function buscarBotoes() {
   for (;;) {
     const tela = secaoAtual();
     if (!document.hidden && !offline) {
-      const ler = new Set(tela?.ler);
+      const ler = new Set([...(tela?.ler || []), ...(cima?.s.ler || [])]);
       if (Object.keys(pendente).length) ler.add(lerObs);
       for (const f of ler) await f();
     }

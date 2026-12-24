@@ -621,6 +621,12 @@ function opcoesBotao(b) {
       }))),
     !pronta && k === 'teclas' && grupo('Atalho', gravador(b.teclas, v => v && doc.mudar(() => doc.botao.teclas = v))),
     k === 'passos' && opcoesPassos(b),
+    k === 'tela' && interruptor('porCima', 'Abrir por cima desta tela', 'Os botões aparecem em um cartão, sem sair da tela. '
+      + 'Tocar fora dele fecha.', !!b.por_cima, v => doc.mudar(() => {
+      if (v) doc.botao.por_cima = true; else delete doc.botao.por_cima;
+    })),
+    k === 'tela' && el('button', {'data-nome': 'irTela', disabled: !doc.cfg.paginas.some(p => p.id === b.tela),
+      onclick: () => doc.selecionar(doc.cfg.paginas.findIndex(p => p.id === b.tela))}, 'Editar os botões que ele abre'),
     interruptor('segurar', 'Segurar para acionar', live ? 'Sempre ligado quando mexe na live.'
       : 'Exige 1 segundo, evita toque sem querer.', !!b.segurar || live, modo('segurar'), live),
     ['volume', 'spotify', 'teclas'].includes(k)

@@ -120,6 +120,8 @@ def aparencia(b, paginas):
         v |= com_logo({"nome": b.get("nome", ""), "id": b["alvo"]})
     if "tela" in b:
         v["abre"] = numero_da_tela(paginas, b["tela"])
+        if b.get("por_cima"):
+            v["por_cima"] = True
     if "passos" in b:
         v["passos"] = len(b["passos"])
         if any(p.get("obs") == "live" for p in b["passos"]):

@@ -16,6 +16,7 @@ class Acoes(unittest.TestCase):
                   {"navegador": "", "em": {"id": "zen"}}, {"passos": [{"navegador": "", "em": {"id": "a", "perfil": "b"}}]},
                   {"teclas": "Ctrl + Shift+p"}, {"volume": "mudo", "modo": "ligar"}, {"obs": "mic", "fonte": "Mic"},
                   {"painel": "relogio", "estilo": "ponteiro", "segundos": False}, {"captura": "tela"},
+                  {"tela": "a1", "por_cima": True},
                   {"painel": "clima", "cidade": {"nome": "Teresina", "lat": -5.09, "lon": -42.8}},
                   {"passos": [{"app": "obs"}, {"espera": 0.5}, {"obs": "live", "modo": "ligar"}]}):
             with self.subTest(b):
@@ -28,6 +29,7 @@ class Acoes(unittest.TestCase):
                   {"navegador": "", "em": {"id": "zen", "perfil": 1}},
                   {"app": "x", "modo": "ligar"}, {"obs": "live", "fonte": "x"}, {"painel": "relogio", "estilo": "x"},
                   {"painel": "clima", "cidade": {"nome": "X", "lat": 200, "lon": 0}}, {"comando": "x" * 2001},
+                  {"tela": "a1", "por_cima": "sim"}, {"app": "x", "por_cima": True},
                   {"passos": []}, {"passos": [{"espera": 0}]}, {"passos": [{"espera": True}]},
                   {"passos": [{"espera": float("nan")}]}, {"passos": [{"obs": "live"}]},
                   {"passos": [{"passos": [{"app": "x"}]}]}, {"passos": [{"painel": "cpu"}]},

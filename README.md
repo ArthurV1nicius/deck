@@ -128,6 +128,11 @@ Tocar várias vezes seguidas em um botão vale por todos os toques, na ordem. A 
 mexem na live e na gravação: enquanto o primeiro toque não termina, os outros não contam, e o celular avisa. Se a rede
 falhar por até 3 segundos, o celular tenta de novo sozinho.
 
+Quando uma tela enche, um botão dela pode abrir mais botões por cima, em um cartão, sem sair da tela. Clique em **+**,
+**Abrir tela ou pasta**, **Criar botões que abrem por cima**. Para mudar um botão que já troca de tela, ligue **Abrir por
+cima desta tela** na lateral dele. No celular, o cartão fecha ao tocar fora dele, em **Voltar** ou em um botão que abre
+alguma coisa no PC. Uma tela com mais de uma página de botões não cabe no cartão e abre inteira.
+
 Um botão que só abre o navegador, sem site, mostra o nome e o logo dele. Se você der outro nome ou ícone ao botão, eles
 ficam como estão.
 

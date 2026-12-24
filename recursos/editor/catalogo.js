@@ -282,7 +282,7 @@ class Catalogo {
       case 'tela': {
         const p = this.cfg.paginas.find(p => p.id === v);
         if (!p) return ['Tela que não existe', 'pasta'];
-        return [(p.pasta ? 'Abrir pasta: ' : 'Abrir tela: ') + p.nome, p.pasta ? 'pasta' : 'cena'];
+        return [(b.por_cima ? 'Abrir por cima: ' : p.pasta ? 'Abrir pasta: ' : 'Abrir tela: ') + p.nome, p.pasta ? 'pasta' : 'cena'];
       }
       case 'passos': return [`Várias ações (${v.length})`, 'raio'];
       case 'som_app': {
