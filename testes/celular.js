@@ -183,13 +183,20 @@ const vezes = nome => {
   });
 
   await etapa('botões mudados no PC', async () => {
+    // As leituras da página esperam o toque: senão ela poderia se atualizar antes dele.
+    let soltar;
+    const tocado = new Promise(r => soltar = r), leituras = '**/api/{botoes,foco,estado}';
+    await p.route(leituras, async r => { await tocado; await r.continue().catch(() => {}) });
+    await p.waitForTimeout(100);
     const c = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
     c.paginas[0].botoes[0].nome = 'mudou';
     fs.writeFileSync(arquivo, JSON.stringify(c));
     await botao('toque').tap();
+    soltar();
     await aviso('Os botões mudaram');
     await botao('mudou').tap();
     await espera(() => vezes('toque'), 2);
+    await p.unroute(leituras);
   });
 
   await etapa('sem conexão', async () => {

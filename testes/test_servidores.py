@@ -2,6 +2,7 @@
 import base64
 import http.client
 import json
+import socket
 import ssl
 import tempfile
 import threading
@@ -144,6 +145,15 @@ class Celular(unittest.TestCase):
             codigo, der = self.pedir("/deck.crt", chave="", https=True)
             self.assertEqual((codigo, der[:1]), (200, b"\x30"))
             self.assertNotIn(b"PRIVATE", der)
+
+
+class Fila(unittest.TestCase):
+    def test_muitas_conexoes_ao_mesmo_tempo(self):
+        """O navegador abre várias de uma vez, antes de o Deck atender a primeira."""
+        with servidor.ServidorCelular(("127.0.0.1", 0), servidor.Celular) as s:
+            for n in range(60):
+                with self.subTest(n):
+                    self.addCleanup(socket.create_connection(s.server_address, timeout=1).close)
 
 
 class Editor(unittest.TestCase):

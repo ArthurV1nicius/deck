@@ -205,6 +205,9 @@ def qr_wifi(link):
 class Servidor(ThreadingHTTPServer):
     # No Windows, reaproveitar o endereço deixaria dois Decks abertos na mesma porta.
     allow_reuse_address = sys.platform != "win32"
+    # As páginas pedem vários arquivos de uma vez. Com a fila padrão, de 5, o Windows recusava alguns, e a página
+    # abria pela metade.
+    request_queue_size = 128
 
 
 class Programa(BaseHTTPRequestHandler):

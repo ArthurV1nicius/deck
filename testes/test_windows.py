@@ -6,7 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -84,7 +84,8 @@ class Windows(unittest.TestCase):
             def log_message(self, *_):
                 pass
 
-        site = HTTPServer(("127.0.0.1", 0), Site)
+        # Com um pedido por vez, uma conexão que o Chrome abre e não usa impediria os outros de carregar o site.
+        site = ThreadingHTTPServer(("127.0.0.1", 0), Site)
         threading.Thread(target=site.serve_forever, daemon=True).start()
         self.addCleanup(site.server_close)
         self.addCleanup(site.shutdown)
