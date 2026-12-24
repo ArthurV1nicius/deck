@@ -1,4 +1,5 @@
 """Os módulos do Windows, com o Windows de verdade. São pulados no Linux."""
+import asyncio
 import ctypes
 import os
 import subprocess
@@ -6,6 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -80,6 +82,54 @@ class Windows(unittest.TestCase):
                     self.assertTrue(achada and achada.samefile(Path(pasta, perfis)), achada)
 
     @unittest.skipUnless(os.environ.get("CI"), "abriria os navegadores do seu PC")
+    @unittest.skipUnless(os.environ.get("CI"), "toca som e mexe no que estiver tocando")
+    def test_toques_seguidos_em_um_player_de_verdade(self):
+        pasta = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(pasta.cleanup)
+        pagina = Path(pasta.name, "p.html")
+        with wave.open(str(pagina.with_name("a.wav")), "wb") as som:
+            som.setparams((1, 1, 8000, 0, "NONE", ""))
+            som.writeframes(bytes(128 + 60 * (n // 10 % 2) for n in range(8000 * 60)))
+        pagina.write_text("""<audio src="a.wav" autoplay loop></audio><script>
+            let n = 0;
+            const mudar = d => { n += d; navigator.mediaSession.metadata = new MediaMetadata({title: 'faixa ' + n}) };
+            navigator.mediaSession.setActionHandler('nexttrack', () => mudar(1));
+            navigator.mediaSession.setActionHandler('previoustrack', () => mudar(-1));
+            mudar(0)</script>""", encoding="utf-8")
+        chrome = subprocess.Popen([*self.navegador("chrome")["comando"], "--no-first-run", "--user-data-dir=" + pasta.name,
+                                   "--autoplay-policy=no-user-gesture-required", pagina.as_uri()])
+        self.addCleanup(chrome.wait, 10)
+        self.addCleanup(subprocess.run, ["taskkill", "/f", "/t", "/pid", str(chrome.pid)], capture_output=True)
+
+        @self.midia.midia
+        def titulo():
+            async def ler():
+                return (await (await self.midia._sessoes())[0].try_get_media_properties_async()).title
+            return asyncio.run(ler())
+
+        def espera(ler, certo, porque=""):
+            fim = time.monotonic() + 3
+            while (visto := ler()) != certo and time.monotonic() < fim:
+                time.sleep(.05)
+            self.assertEqual(visto, certo, porque)
+
+        fim = time.monotonic() + 60
+        while True not in self.midia.players().values() and time.monotonic() < fim:
+            time.sleep(.3)
+        toca = lambda: next(iter(self.midia.players().values()))
+        self.assertTrue(toca())
+        for vezes in (1, 1, 2, 2, 5, 5, 3, 3):  # sem nenhuma pausa entre eles
+            certo = toca() ^ vezes % 2
+            for _ in range(vezes):
+                self.a.apertar({"midia": "tocar"})
+            time.sleep(.3)
+            espera(toca, bool(certo), f"{vezes} toques")
+        for acao, certo in (("proxima", "faixa 6"), ("anterior", "faixa 0")):
+            for _ in range(6):
+                self.a.apertar({"midia": acao})
+            espera(titulo, certo)
+
+    @unittest.skipUnless(os.environ.get("CI"), "fecha os navegadores que estiverem abertos")
     def test_abre_em_cada_navegador(self):
         """Os navegadores de verdade: abre um site em cada um e, no segundo pedido, em um perfil dele."""
         pedidos, chegou = [], threading.Condition()

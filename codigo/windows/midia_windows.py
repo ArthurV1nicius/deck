@@ -1,5 +1,6 @@
 """Música em qualquer player e no Spotify, pelo controle de mídia do Windows 10 e 11."""
 import asyncio
+import time
 from datetime import datetime, timezone
 
 from comum_windows import no_fio
@@ -37,7 +38,15 @@ def players():
     return asyncio.run(ler())
 
 
+def _estado(s, acao):
+    """O que a ação liga, desliga ou troca. None em próxima e anterior."""
+    info = s.get_playback_info()
+    return {"tocar": int(info.playback_status) == TOCANDO, "aleatorio": info.is_shuffle_active,
+            "repetir": info.auto_repeat_mode}.get(acao)
+
+
 async def _acionar(s, acao):
+    antes = _estado(s, acao)
     if acao == "tocar":
         certo = await s.try_toggle_play_pause_async()
     elif acao == "proxima":
@@ -53,6 +62,11 @@ async def _acionar(s, acao):
             ordem.get(s.get_playback_info().auto_repeat_mode, Modo.LIST))
     if not certo:
         raise Erro("O player não aceitou este comando agora")
+    # Entre tocar e pausar, o Windows escolhe pelo último estado que o player mostrou, e ele demora a mostrar
+    # o novo. Sem esperar, um segundo toque logo em seguida repetiria o primeiro e se perderia.
+    limite = time.monotonic() + 1
+    while antes is not None and _estado(s, acao) == antes and time.monotonic() < limite:
+        await asyncio.sleep(0.01)
 
 
 @midia
