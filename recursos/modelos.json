@@ -1,0 +1,98 @@
+{
+  "paginas": [
+    {
+      "nome": "Música",
+      "texto": "Player do Spotify com todos os controles",
+      "programas": ["spotify"],
+      "botoes": [
+        {"x": 0, "y": 0, "painel": "spotify", "w": 4, "h": 6},
+        {"x": 4, "y": 0, "nome": "Anterior", "icone": "anterior", "spotify": "anterior"},
+        {"x": 6, "y": 0, "nome": "Play", "icone": "tocar", "cor": "#1c7a35", "spotify": "tocar"},
+        {"x": 8, "y": 0, "nome": "Próxima", "icone": "proxima", "spotify": "proxima"},
+        {"x": 4, "y": 2, "nome": "Aleatório", "icone": "aleatorio", "spotify": "aleatorio"},
+        {"x": 6, "y": 2, "nome": "Repetir", "icone": "repetir", "spotify": "repetir"},
+        {"x": 8, "y": 2, "nome": "Curtidas", "icone": "coracao", "abrir": "spotify:collection:tracks"},
+        {"x": 4, "y": 4, "nome": "Vol −", "icone": "menos", "spotify": "diminuir", "repetir": true},
+        {"x": 6, "y": 4, "nome": "Vol +", "icone": "mais", "spotify": "aumentar", "repetir": true},
+        {"x": 8, "y": 4, "nome": "Abrir", "icone": "spotify", "spotify": "abrir"}
+      ]
+    },
+    {
+      "nome": "Live",
+      "texto": "Transmissão, gravação e cenas do OBS",
+      "programas": ["obs"],
+      "botoes": [
+        {"x": 0, "y": 0, "painel": "obs", "w": 4, "h": 6},
+        {"x": 4, "y": 0, "nome": "Iniciar live", "icone": "live", "obs": "live", "segurar": true},
+        {"x": 6, "y": 0, "nome": "Gravar", "icone": "gravar", "obs": "gravar"},
+        {"x": 8, "y": 0, "nome": "Abrir OBS", "icone": "abrir", "app": "obs"},
+        {"x": 4, "y": 2, "nome": "Cenas", "obs": "cenas", "w": 6, "h": 2},
+        {"x": 4, "y": 4, "nome": "Mic da live", "icone": "microfone", "cor": "#0e7490", "obs": "mic"},
+        {"x": 6, "y": 4, "nome": "Som do PC", "icone": "mais", "cor": "#c2410c", "obs": "som"},
+        {"x": 8, "y": 4, "nome": "Câmera", "icone": "camera", "cor": "#0e7490", "obs": "camera"}
+      ]
+    },
+    {
+      "nome": "Som",
+      "texto": "Volume de cada programa e saída de som",
+      "botoes": [
+        {"painel": "volumes", "x": 0, "y": 0, "w": 6, "h": 6},
+        {"painel": "saidas", "x": 6, "y": 0, "w": 4, "h": 6}
+      ]
+    },
+    {
+      "nome": "PC",
+      "texto": "Gráficos de processador, vídeo, memória e rede",
+      "botoes": [
+        {"painel": "cpu", "x": 0, "y": 0, "w": 5, "h": 3},
+        {"painel": "video", "x": 5, "y": 0, "w": 5, "h": 3},
+        {"painel": "memoria", "x": 0, "y": 3, "w": 5, "h": 3},
+        {"painel": "rede", "x": 5, "y": 3, "w": 5, "h": 3}
+      ]
+    },
+    {
+      "nome": "Trabalho",
+      "texto": "Programas, atalhos e música",
+      "botoes": [
+        {"x": 0, "y": 0, "nome": "Brave", "icone": "brave", "navegador": ""},
+        {"x": 2, "y": 0, "nome": "VS Code", "icone": "vscode", "app": "vscode"},
+        {"x": 4, "y": 0, "nome": "Arquivos", "icone": "pasta", "abrir": "~"},
+        {"x": 6, "y": 0, "nome": "WhatsApp", "icone": "whatsapp", "app": "whatsapp"},
+        {"x": 8, "y": 0, "nome": "Captura de tela", "icone": "captura", "cor": "#5145cd", "captura": "tela"},
+        {"x": 0, "y": 2, "nome": "Copiar", "icone": "copiar", "cor": "#0e7490", "teclas": "ctrl+c"},
+        {"x": 2, "y": 2, "nome": "Colar", "icone": "colar", "cor": "#0e7490", "teclas": "ctrl+v"},
+        {"x": 4, "y": 2, "nome": "Desfazer", "icone": "desfazer", "cor": "#0e7490", "teclas": "ctrl+z"},
+        {"x": 6, "y": 2, "nome": "Trocar janela", "icone": "janelas", "cor": "#1d5fbf", "teclas": "alt+tab"},
+        {"x": 8, "y": 2, "nome": "Maximizar", "icone": "maximizar", "cor": "#1d5fbf", "janela": "maximizar"},
+        {"painel": "spotify", "x": 0, "y": 4, "w": 4, "h": 2},
+        {"x": 4, "y": 4, "nome": "Play", "icone": "tocar", "cor": "#1c7a35", "midia": "tocar"},
+        {"x": 6, "y": 4, "nome": "Microfone", "icone": "microfone", "cor": "#0e7490", "volume": "microfone"},
+        {"x": 8, "y": 4, "nome": "Mudo", "icone": "mudo", "cor": "#c2410c", "volume": "mudo"}
+      ]
+    },
+    {
+      "nome": "Jogos",
+      "texto": "Voz, volumes e desempenho do PC",
+      "botoes": [
+        {"x": 0, "y": 0, "nome": "Steam", "icone": "steam", "app": "steam"},
+        {"x": 2, "y": 0, "nome": "Discord", "icone": "discord", "app": "discord"},
+        {"x": 4, "y": 0, "nome": "Microfone", "icone": "microfone", "cor": "#0e7490", "volume": "microfone"},
+        {"x": 6, "y": 0, "nome": "Captura de tela", "icone": "captura", "cor": "#5145cd", "captura": "tela"},
+        {"x": 8, "y": 0, "nome": "Tela cheia", "icone": "expandir", "cor": "#1d5fbf", "teclas": "f11"},
+        {"painel": "volumes", "x": 0, "y": 2, "w": 4, "h": 4},
+        {"painel": "cpu", "x": 4, "y": 2, "w": 3, "h": 2},
+        {"painel": "rede", "x": 7, "y": 2, "w": 3, "h": 2},
+        {"painel": "memoria", "x": 4, "y": 4, "w": 3, "h": 2},
+        {"painel": "video", "x": 7, "y": 4, "w": 3, "h": 2}
+      ]
+    },
+    {
+      "nome": "Relógio",
+      "texto": "Hora, data e clima, para deixar na mesa",
+      "botoes": [
+        {"painel": "relogio", "x": 0, "y": 0, "w": 4, "h": 6, "estilo": "ponteiro"},
+        {"painel": "clima", "x": 4, "y": 0, "w": 6, "h": 6}
+      ]
+    }
+  ]
+}

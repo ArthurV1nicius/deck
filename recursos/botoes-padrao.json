@@ -1,0 +1,87 @@
+{
+  "perfil_brave": "Pessoal",
+  "novidades": 4,
+  "paginas": [
+    {
+      "nome": "Principal",
+      "botoes": [
+        {"x": 0, "y": 0, "nome": "Brave", "icone": "brave", "navegador": ""},
+        {"x": 2, "y": 0, "nome": "WhatsApp", "icone": "whatsapp", "app": "whatsapp"},
+        {"x": 4, "y": 0, "nome": "YouTube", "icone": "youtube", "navegador": "https://www.youtube.com"},
+        {"x": 6, "y": 0, "nome": "Discord", "icone": "discord", "app": "discord"},
+        {"x": 8, "y": 0, "nome": "VS Code", "icone": "vscode", "app": "vscode"},
+        {"x": 0, "y": 2, "nome": "Steam", "icone": "steam", "app": "steam"},
+        {"x": 2, "y": 2, "nome": "Arquivos", "icone": "pasta", "abrir": "~"},
+        {"x": 4, "y": 2, "nome": "Minimizar", "icone": "minimizar", "cor": "#1d5fbf", "janela": "minimizar"},
+        {"x": 6, "y": 2, "nome": "Microfone", "icone": "microfone", "cor": "#0e7490", "volume": "microfone"},
+        {"x": 8, "y": 2, "nome": "Mudo", "icone": "mudo", "cor": "#c2410c", "volume": "mudo"},
+        {"x": 0, "y": 4, "nome": "Anterior", "icone": "anterior", "cor": "#5145cd", "midia": "anterior"},
+        {"x": 2, "y": 4, "nome": "Play", "icone": "tocar", "cor": "#1c7a35", "midia": "tocar"},
+        {"x": 4, "y": 4, "nome": "Próxima", "icone": "proxima", "cor": "#5145cd", "midia": "proxima"},
+        {"x": 6, "y": 4, "nome": "Vol −", "icone": "menos", "cor": "#c2410c", "volume": "diminuir", "repetir": true},
+        {"x": 8, "y": 4, "nome": "Vol +", "icone": "mais", "cor": "#c2410c", "volume": "aumentar", "repetir": true}
+      ]
+    },
+    {
+      "nome": "Spotify",
+      "programas": ["spotify"],
+      "botoes": [
+        {"x": 0, "y": 0, "painel": "spotify", "w": 4, "h": 6},
+        {"x": 4, "y": 0, "nome": "Anterior", "icone": "anterior", "spotify": "anterior"},
+        {"x": 6, "y": 0, "nome": "Play", "icone": "tocar", "cor": "#1c7a35", "spotify": "tocar"},
+        {"x": 8, "y": 0, "nome": "Próxima", "icone": "proxima", "spotify": "proxima"},
+        {"x": 4, "y": 2, "nome": "Aleatório", "icone": "aleatorio", "spotify": "aleatorio"},
+        {"x": 6, "y": 2, "nome": "Repetir", "icone": "repetir", "spotify": "repetir"},
+        {"x": 8, "y": 2, "nome": "Curtidas", "icone": "coracao", "abrir": "spotify:collection:tracks"},
+        {"x": 4, "y": 4, "nome": "Vol −", "icone": "menos", "spotify": "diminuir", "repetir": true},
+        {"x": 6, "y": 4, "nome": "Vol +", "icone": "mais", "spotify": "aumentar", "repetir": true},
+        {"x": 8, "y": 4, "nome": "Abrir", "icone": "spotify", "spotify": "abrir"}
+      ]
+    },
+    {
+      "nome": "Atalhos",
+      "botoes": [
+        {"x": 0, "y": 0, "nome": "Minimizar tudo", "icone": "mintudo", "cor": "#1d5fbf", "janela": "minimizar_tudo"},
+        {"x": 2, "y": 0, "nome": "Maximizar", "icone": "maximizar", "cor": "#1d5fbf", "janela": "maximizar"},
+        {"x": 4, "y": 0, "nome": "Tela cheia", "icone": "expandir", "cor": "#1d5fbf", "teclas": "f11"},
+        {"x": 6, "y": 0, "nome": "Trocar janela", "icone": "janelas", "cor": "#1d5fbf", "teclas": "alt+tab"},
+        {"x": 8, "y": 0, "nome": "Fechar janela", "icone": "fechar", "cor": "#b4232f", "janela": "fechar"},
+        {"x": 0, "y": 2, "nome": "Copiar", "icone": "copiar", "cor": "#0e7490", "teclas": "ctrl+c"},
+        {"x": 2, "y": 2, "nome": "Colar", "icone": "colar", "cor": "#0e7490", "teclas": "ctrl+v"},
+        {"x": 4, "y": 2, "nome": "Desfazer", "icone": "desfazer", "cor": "#0e7490", "teclas": "ctrl+z"},
+        {"x": 6, "y": 2, "nome": "Captura de tela", "icone": "captura", "cor": "#5145cd", "captura": "tela"},
+        {"x": 8, "y": 2, "nome": "Bloquear", "icone": "cadeado", "cor": "#5b6577", "comando": "loginctl lock-session"}
+      ]
+    },
+    {
+      "nome": "Live",
+      "programas": ["obs"],
+      "botoes": [
+        {"x": 0, "y": 0, "painel": "obs", "w": 4, "h": 6},
+        {"x": 4, "y": 0, "nome": "Iniciar live", "icone": "live", "obs": "live", "segurar": true},
+        {"x": 6, "y": 0, "nome": "Gravar", "icone": "gravar", "obs": "gravar"},
+        {"x": 8, "y": 0, "nome": "Abrir OBS", "icone": "abrir", "app": "obs"},
+        {"x": 4, "y": 2, "nome": "Cenas", "obs": "cenas", "w": 6, "h": 2},
+        {"x": 4, "y": 4, "nome": "Mic da live", "icone": "microfone", "cor": "#0e7490", "obs": "mic"},
+        {"x": 6, "y": 4, "nome": "Som do PC", "icone": "mais", "cor": "#c2410c", "obs": "som"},
+        {"x": 8, "y": 4, "nome": "Câmera", "icone": "camera", "cor": "#0e7490", "obs": "camera"}
+      ]
+    },
+    {
+      "nome": "Som",
+      "botoes": [
+        {"painel": "volumes", "x": 0, "y": 0, "w": 6, "h": 6},
+        {"painel": "saidas", "x": 6, "y": 0, "w": 4, "h": 6}
+      ]
+    },
+    {
+      "nome": "PC",
+      "botoes": [
+        {"painel": "cpu", "x": 0, "y": 0, "w": 5, "h": 3},
+        {"painel": "video", "x": 5, "y": 0, "w": 5, "h": 3},
+        {"painel": "memoria", "x": 0, "y": 3, "w": 5, "h": 3},
+        {"painel": "rede", "x": 5, "y": 3, "w": 5, "h": 3}
+      ]
+    }
+  ]
+}

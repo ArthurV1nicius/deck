@@ -1,0 +1,287 @@
+"""Servidor que o celular acessa e ponto de partida do Deck. Usa só a biblioteca padrão;
+a janela do programa (editor/janela_qt.py) usa o PySide6.
+"""
+import functools
+import hashlib
+import hmac
+import json
+import re
+import shutil
+import socket
+import ssl
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler
+from urllib.parse import unquote
+
+import certificado
+import clima
+import conexao
+import config
+import foco
+import programa
+import sequencia
+from conexao import PORTA
+from config import RAIZ, RECURSOS, Erro
+from obs_ws import ErroOBS
+from plataforma import WINDOWS, acoes, janela, sistema, som
+
+
+@functools.lru_cache(maxsize=None)
+def logos():
+    """Logos de aplicativos: {nome curto: [título, desenho, cor]}."""
+    return json.loads((RECURSOS / "logos.json").read_text(encoding="utf-8"))
+
+
+def com_logo(app):
+    """Acrescenta o logo de um programa que está tocando som, se houver um com o nome dele."""
+    for texto in (app["nome"], app["id"]):
+        partes = re.findall(r"[a-z0-9]+", texto.lower())
+        for nome in ("".join(partes), partes[0] if partes else ""):
+            if nome in logos():
+                return {**app, "logo": nome, "svg": logos()[nome][1:]}
+    return app
+
+
+def tela_do_programa(paginas):
+    """Número da tela ligada ao programa em uso no PC, ou None."""
+    for i, p in enumerate(paginas):
+        if any(foco.nomes & acoes.nomes_janela(x) for x in p.get("programas", [])):
+            return i
+    return None
+
+
+def versao_pagina():
+    """Muda quando a página do celular é atualizada, para ela se recarregar sozinha."""
+    dados = b"".join((RECURSOS / a).read_bytes() for a in ("index.html", "icones.js"))
+    return hashlib.sha256(dados).hexdigest()[:12]
+
+
+def numero_da_tela(paginas, ident):
+    return next((i for i, p in enumerate(paginas) if ident and p.get("id") == ident), None)
+
+
+def aparencia(b, paginas):
+    """O que o celular pode ver de um botão; os comandos ficam no PC."""
+    v = {k: b[k] for k in ("nome", "icone", "cor", "repetir", "segurar", "obs", "spotify", "painel",
+                           "alvo", "estilo", "segundos", "data", "x", "y", "w", "h") if k in b}
+    if "cidade" in b:
+        v["cidade"] = b["cidade"]["nome"]  # o lugar exato fica só no PC
+    if b.get("alvo"):  # volume de um programa: o logo aparece mesmo com ele parado
+        v |= com_logo({"nome": b.get("nome", ""), "id": b["alvo"]})
+    if "tela" in b:
+        v["abre"] = numero_da_tela(paginas, b["tela"])
+    if "passos" in b:
+        v["passos"] = len(b["passos"])
+        if any(p.get("obs") == "live" for p in b["passos"]):
+            v["segurar"] = True  # transmitir sem querer seria grave
+    estado = b.get("volume") or b.get("midia")
+    if estado in ("microfone", "mudo", "tocar"):
+        v["estado"] = estado
+    if "spotify" in b:
+        v["estado"] = f"sp_{b['spotify']}"
+    if "obs" in b:
+        v["estado"] = f"obs_{b['obs']}" + (f":{b['fonte']}" if "fonte" in b else "")
+    if str(b.get("icone", "")).startswith("logo:"):
+        v["svg"] = logos().get(b["icone"][5:], [None, None, None])[1:]
+    return v
+
+
+# Página que leva do endereço antigo, em http, para o novo. A chave guardada vai junto, sem passar pela rede.
+IR_PARA_HTTPS = b"""<!doctype html><meta charset="utf-8"><title>Deck</title><script>
+let c=location.hash.slice(1);try{c=c||localStorage.chave||''}catch{}
+location.replace('https://'+location.host+location.pathname+(c?'#'+c:''))</script>"""
+
+
+class ServidorCelular(programa.Servidor):
+    """Atende https e http na mesma porta: o cabo usa http, e o Wi-Fi, https."""
+
+    def finish_request(self, pedido, endereco):
+        pedido.settimeout(10)
+        try:
+            if pedido.recv(1, socket.MSG_PEEK) != b"\x16":  # é assim que toda conversa em https começa
+                return Celular(pedido, endereco, self)
+            seguro = certificado.contexto(pedido.getsockname()[0]).wrap_socket(pedido, server_side=True)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return  # desistiu, ou o celular ainda não aceitou o certificado
+        try:
+            CelularSeguro(seguro, endereco, self)
+        except ssl.SSLError:
+            pass
+        finally:
+            self.shutdown_request(seguro)
+
+
+class Celular(BaseHTTPRequestHandler):
+    """Servidor que o celular acessa. Só mostra e aciona botões; não edita nada."""
+    timeout = 10
+    seguro = False
+
+    def tratar_http(self):
+        """Pelo Wi-Fi só vale https. Devolve True se já respondeu a um pedido em http."""
+        if self.seguro or not HTTPS or self.client_address[0] == "127.0.0.1":
+            return False
+        if self.path == "/api/botoes":  # página antiga ainda aberta: a "atualização" faz ela se recarregar
+            self.responder(200, {"versao": "", "pagina": "https", "foco": False, "paginas": []})
+        elif self.command == "GET" and self.path in ("/", "/certificado"):
+            self.responder(200, IR_PARA_HTTPS, "text/html")
+        else:
+            self.responder(403, {"erro": "Recarregue a página do Deck"})
+        return True
+
+    def responder(self, codigo, corpo, tipo="application/json"):
+        programa.responder(self, codigo, corpo, tipo)
+
+    def autorizado(self):
+        if hmac.compare_digest(self.headers.get("X-Token", "").encode(), TOKEN.encode()):
+            conexao.registrar_acesso(self.client_address[0])
+            return True
+        self.responder(401, {"erro": "Abra pelo link com a chave que o PC mostra"})
+        return False
+
+    def do_GET(self):
+        if self.tratar_http():
+            return
+        if HTTPS and self.path == "/certificado":
+            return self.responder(200, (RECURSOS / "certificado.html").read_bytes(), "text/html")
+        if HTTPS and self.path == "/deck.crt":
+            return programa.responder(self, 200, certificado.para_instalar(), "application/x-x509-ca-cert",
+                                      Content_Disposition='attachment; filename="deck.crt"')
+        if self.path == "/":
+            return self.responder(200, (RECURSOS / "index.html").read_bytes(), "text/html")
+        if self.path == "/icones.js":
+            return self.responder(200, (RECURSOS / "icones.js").read_bytes(), "text/javascript")
+        if not self.autorizado():
+            return
+        try:
+            if self.path == "/api/estado":
+                self.responder(200, acoes.ler_estado())
+            elif self.path == "/api/spotify":
+                self.responder(200, acoes.ler_spotify())
+            elif self.path == "/api/obs":
+                try:
+                    escolhidas = {(b["obs"], b["fonte"]) for p in config.ler_config()["paginas"]
+                                  for b in p["botoes"] if "obs" in b and "fonte" in b}
+                    self.responder(200, acoes.obs.estado(sorted(escolhidas)))
+                except ErroOBS as e:
+                    self.responder(200, {"conectado": False, "motivo": str(e)})
+            elif self.path == "/api/som":
+                dados = som.ler()
+                self.responder(200, {**dados, "apps": [com_logo(a) for a in dados["apps"]]})
+            elif self.path == "/api/sistema":
+                self.responder(200, sistema.ler())
+            elif self.path.startswith("/api/clima/"):
+                # Só cidades escolhidas no programa: o celular não manda consultar outros lugares.
+                nome = unquote(self.path[11:])
+                cidade = next((b["cidade"] for p in config.ler_config()["paginas"] for b in p["botoes"]
+                               if b.get("painel") == "clima" and b.get("cidade", {}).get("nome") == nome), None)
+                self.responder(200, clima.ler(cidade) if cidade else {"erro": "Escolha a cidade no programa do Deck"})
+            elif self.path == "/api/foco":
+                dados, versao = config.ler_com_versao()
+                vez = foco.vez
+                self.responder(200, {"vez": vez, "versao": versao,
+                                     "tela": tela_do_programa(dados["paginas"])})
+            elif n := re.fullmatch(r"/api/sequencia/(\d{1,9})", self.path):
+                s = sequencia.situacao(int(n[1]))
+                if s.get("tela"):
+                    s["tela"] = numero_da_tela(config.ler_config()["paginas"], s["tela"])
+                self.responder(200, s)
+            elif self.path == "/api/capa":
+                self.responder(200, *acoes.ler_capa())
+            elif re.fullmatch(r"/icone/[0-9a-f]{16}\.png", self.path):
+                self.responder(200, (config.ICONES / self.path[7:]).read_bytes(), "image/png")
+            elif self.path == "/api/botoes":
+                dados, versao = config.ler_com_versao()
+                self.responder(200, {
+                    "versao": versao, "pagina": versao_pagina(),
+                    "foco": any(p.get("programas") for p in dados["paginas"]),
+                    "paginas": [{"nome": p.get("nome", ""), "id": p.get("id") or p.get("nome", ""),
+                                 "pasta": bool(p.get("pasta")),
+                                 "botoes": [aparencia(b, dados["paginas"]) for b in p["botoes"]]}
+                                for p in dados["paginas"]]})
+            else:
+                self.responder(404, {"erro": "Não encontrado"})
+        except (Erro, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            self.responder(500, {"erro": str(e)})
+
+    def do_POST(self):
+        if self.headers.get("Content-Length", "0") != "0":
+            self.close_connection = True  # nenhum pedido do celular tem corpo; o resto não seria lido
+        if self.tratar_http():
+            return
+        if not self.autorizado():
+            return
+        try:
+            if self.path.startswith("/cena/"):
+                acoes.obs.trocar_cena(unquote(self.path[6:]))
+                return self.responder(200, {"ok": True})
+            if mudanca := re.fullmatch(r"/som/(volume|mudo)/([^/]*)/(\d{1,3})", self.path):
+                som.mudar(unquote(mudanca[2]), mudanca[1], mudanca[3])
+                return self.responder(200, {"ok": True})
+            if self.path.startswith("/som/saida/"):
+                som.trocar_saida(unquote(self.path[11:]))
+                return self.responder(200, {"ok": True})
+            if n := re.fullmatch(r"/sequencia/parar/(\d{1,9})", self.path):
+                sequencia.parar(int(n[1]))
+                return self.responder(200, {"ok": True})
+            dados, versao = config.ler_com_versao()
+            alvo = re.fullmatch(r"/apertar/(\d+)/(\d+)", self.path)
+            # Os botões mudaram no PC e o celular ainda mostra os antigos:
+            # recusar evita acionar o botão errado.
+            if self.headers.get("X-Versao") != versao:
+                return self.responder(409, {"erro": "Os botões mudaram. Toque de novo"})
+            try:
+                b = dados["paginas"][int(alvo[1])]["botoes"][int(alvo[2])]
+            except (IndexError, KeyError, TypeError):
+                b = None
+            if not b:
+                return self.responder(404, {"erro": "Botão não existe mais"})
+            if "tela" in b:
+                return self.responder(200, {"ok": True})  # quem troca de tela é o celular
+            if "passos" in b:
+                return self.responder(200, {"ok": True, "sequencia": sequencia.iniciar(b, self.path)})
+            self.responder(200, acoes.apertar(b, self.headers.get("X-Ativo")))
+        except (Erro, ErroOBS, OSError) as e:
+            self.responder(500, {"erro": str(e)})
+
+    def log_message(self, *a):
+        pass
+
+
+class CelularSeguro(Celular):
+    """Pelo https a conexão fica aberta entre os pedidos: abrir uma nova a cada toque seria lento."""
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
+    seguro = True
+
+
+def main():
+    global TOKEN, HTTPS
+    if "--encerrar" in sys.argv[1:]:
+        return programa.encerrar_tudo()
+    config.preparar()
+    if "--programa" in sys.argv[1:] or "--bandeja" in sys.argv[1:]:
+        return programa.abrir("--programa" in sys.argv[1:])
+    TOKEN = config.segredo(".token", antigo=RAIZ / ".token")
+    so_usb = "--usb" in sys.argv[1:]
+    # Com --usb o servidor só escuta no próprio PC: nada fica exposto na rede.
+    servidor = ServidorCelular(("127.0.0.1" if so_usb else "0.0.0.0", PORTA), Celular)
+    link_usb = f"http://localhost:{PORTA}/#{TOKEN}"
+    HTTPS = not so_usb and certificado.preparar()
+    link_wifi = lambda: None if so_usb else f"http{'s' if HTTPS else ''}://{conexao.ip_local()}:{PORTA}/#{TOKEN}"
+    if conexao.achar_adb() or WINDOWS:  # no Windows o adb pode ser baixado depois, pela aba Conexão
+        print(f"\nPelo cabo USB (abre sozinho no celular):\n\n  {link_usb}\n", flush=True)
+        threading.Thread(target=conexao.vigiar_usb, args=(link_usb,), daemon=True).start()
+    elif so_usb:
+        print("Para usar o cabo, instale o adb: sudo pacman -S android-tools", flush=True)
+    if link := link_wifi():
+        print(f"\nPelo Wi-Fi:\n\n  {link}\n", flush=True)
+        if shutil.which("qrencode"):
+            subprocess.run(["qrencode", "-t", "ANSIUTF8", link])
+    programa.iniciar(link_wifi)
+    threading.Thread(target=janela.vigiar, daemon=True).start()
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        print("\nEncerrado.")

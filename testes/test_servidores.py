@@ -1,0 +1,199 @@
+"""Os dois servidores, com pedidos de verdade: o do celular e o da janela de configuração."""
+import http.client
+import json
+import ssl
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import apoio
+import certificado
+import config
+import programa
+import servidor
+from apoio import botao, telas
+
+SEGREDO = "comando-secreto"
+
+
+def pedir(porta, caminho, metodo="GET", corpo=None, https=False, **cabecalhos):
+    """(código, resposta) de um pedido feito a este PC."""
+    if https:
+        c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        c.check_hostname, c.verify_mode = False, ssl.CERT_NONE
+        con = http.client.HTTPSConnection("127.0.0.1", porta, timeout=10, context=c)
+    else:
+        con = http.client.HTTPConnection("127.0.0.1", porta, timeout=10)
+    try:
+        con.request(metodo, caminho, corpo, {k.replace("_", "-"): v for k, v in cabecalhos.items()})
+        r = con.getresponse()
+        dados = r.read()
+        return r.status, json.loads(dados) if "json" in r.headers["Content-Type"] else dados
+    finally:
+        con.close()
+
+
+class Celular(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        servidor.TOKEN, servidor.HTTPS = "chave-certa", False
+        cls.s = servidor.ServidorCelular(("127.0.0.1", 0), servidor.Celular)
+        cls.porta = cls.s.server_address[1]
+        threading.Thread(target=cls.s.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.s.shutdown()
+        cls.s.server_close()
+
+    def setUp(self):
+        self.versao = config.salvar(telas(botao(comando=SEGREDO), botao(2, tela="t2"), botao(
+            4, passos=[{"obs": "live", "modo": "ligar"}])) | {"perfil_brave": ""}, None)
+
+    def pedir(self, caminho, metodo="GET", chave="chave-certa", **k):
+        return pedir(self.porta, caminho, metodo, X_Token=chave, **k)
+
+    def apertar(self, n=0, versao=None, **k):
+        return self.pedir(f"/apertar/0/{n}", "POST", X_Versao=versao or self.versao, **k)
+
+    def test_sem_a_chave_nada_responde(self):
+        with mock.patch.object(servidor.acoes, "apertar") as acionar:
+            for chave in ("", "errada", "chave-certa2", "ç"):
+                for caminho, metodo in (("/api/botoes", "GET"), ("/api/estado", "GET"), ("/apertar/0/0", "POST"),
+                                        ("/som/volume//50", "POST"), ("/cena/x", "POST")):
+                    with self.subTest(chave=chave, caminho=caminho):
+                        self.assertEqual(self.pedir(caminho, metodo, chave)[0], 401)
+            acionar.assert_not_called()
+
+    def test_paginas_abertas_sem_chave(self):
+        self.assertIn(b"<title>Deck", self.pedir("/", chave="")[1])
+        self.assertEqual(self.pedir("/icones.js", chave="")[0], 200)
+        self.assertEqual(self.pedir("/../codigo/config.py")[0], 404)
+
+    def test_o_celular_nao_ve_os_comandos(self):
+        codigo, d = self.pedir("/api/botoes")
+        self.assertEqual((codigo, d["versao"]), (200, self.versao))
+        self.assertNotIn(SEGREDO, json.dumps(d))
+        self.assertTrue(d["paginas"][0]["botoes"][2]["segurar"], "sequência que mexe na live exige segurar")
+
+    def test_apertar(self):
+        with mock.patch.object(servidor.acoes, "apertar", return_value={"ok": True}) as acionar:
+            self.assertEqual(self.apertar(), (200, {"ok": True}))
+            self.assertEqual(acionar.call_args[0][0]["comando"], SEGREDO)
+            acionar.reset_mock()
+            self.assertEqual(self.apertar(versao="velha")[0], 409)
+            self.assertEqual(self.apertar(99)[0], 404)
+            self.assertEqual(self.pedir("/apertar/x/y", "POST", X_Versao=self.versao)[0], 404)
+            acionar.assert_not_called()
+
+    def test_arquivo_editado_a_mao_com_erro_da_mensagem(self):
+        # Sem resposta, o celular diria "Sem conexão com o PC", que não é o problema.
+        for defeito in ({"app": 5}, {"teclas": 7}, {"comando": "a\0b"}, {"passos": 3}):
+            with self.subTest(defeito):
+                self.versao = config.salvar(telas({"x": 0, "y": 0, **defeito}), None)
+                codigo, d = self.apertar()
+                self.assertEqual(codigo, 500)
+                self.assertTrue(d["erro"])
+
+    @unittest.skipIf(apoio.WINDOWS, "comandos do Linux")
+    def test_comando_de_verdade(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            alvo = Path(pasta) / "criado"
+            self.versao = config.salvar(telas(botao(comando=f"touch '{alvo}'"),
+                                              botao(2, comando="echo motivo >&2; exit 3")), None)
+            self.assertEqual(self.apertar()[0], 200)
+            self.assertTrue(alvo.exists())
+            self.assertEqual(self.apertar(1), (500, {"erro": "motivo"}))
+
+    def test_https(self):
+        if not certificado.preparar():
+            self.skipTest("sem openssl nem cryptography")
+        with mock.patch.object(servidor, "HTTPS", True):
+            self.assertEqual(self.pedir("/api/botoes", https=True)[0], 200)
+            self.assertEqual(self.pedir("/api/botoes", https=True, chave="")[0], 401)
+            codigo, der = self.pedir("/deck.crt", chave="", https=True)
+            self.assertEqual((codigo, der[:1]), (200, b"\x30"))
+            self.assertNotIn(b"PRIVATE", der)
+
+
+class Janela(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        programa.iniciar(lambda: None)
+
+    def pedir(self, caminho, corpo=None, **k):
+        k = {"X_Token": programa.CHAVE, "Host": f"127.0.0.1:{programa.PORTA}"} | k
+        return pedir(programa.PORTA, caminho, "GET" if corpo is None else "POST",
+                     None if corpo is None else corpo if isinstance(corpo, str) else json.dumps(corpo), **k)
+
+    def test_so_com_a_chave_e_por_este_pc(self):
+        self.assertEqual(self.pedir("/api/config")[0], 200)
+        self.assertEqual(self.pedir("/api/config", X_Token="")[0], 401)
+        self.assertEqual(self.pedir("/api/testar", {"botao": {}}, X_Token="x")[0], 401)
+        self.assertEqual(self.pedir("/api/config", Host="site.exemplo")[0], 403)
+
+    def test_salvar(self):
+        versao = self.pedir("/api/config")[1]["versao"]
+        codigo, d = self.pedir("/api/config", {"config": telas(botao(8)), "versao": versao})
+        self.assertEqual(codigo, 200)
+        self.assertEqual(config.ler_com_versao(), (telas(botao(8)), d["versao"]))
+        self.assertEqual(self.pedir("/api/config", {"config": telas(), "versao": versao})[0], 409)
+        self.assertEqual(self.pedir("/api/config", {"config": telas(botao(9)), "versao": None})[0], 400)
+
+    def test_pedidos_ruins_sempre_tem_resposta(self):
+        for corpo in ("{", "[]", '"x"', "{}", '{"config": 3}'):
+            with self.subTest(corpo):
+                self.assertEqual(self.pedir("/api/config", corpo)[0], 400)
+        cortado = telas(botao(nome="\ud83c"))
+        self.assertEqual(self.pedir("/api/config", {"config": cortado, "versao": None})[0], 400)
+        self.assertEqual(self.pedir("/api/testar", {"botao": {"comando": "a\0b"}})[0], 400)
+        self.assertEqual(self.pedir("/api/nada")[0], 404)
+
+    def test_live_so_pelo_celular(self):
+        for b in ({"obs": "live"}, {"obs": "gravar"}, {"passos": [{"obs": "live", "modo": "ligar"}]}):
+            with self.subTest(b):
+                self.assertIn("só pode ser usado pelo celular", self.pedir("/api/testar", {"botao": b})[1]["erro"])
+
+
+class Sequencia(unittest.TestCase):
+    def rodar(self, passos, falhas=(), chave="teste"):
+        import sequencia
+        feitos = []
+
+        def acionar(p):
+            if p["app"] in falhas:
+                raise config.Erro("não abriu")
+            feitos.append(p["app"])
+        with mock.patch.object(sequencia.acoes, "apertar", acionar):
+            n = sequencia.iniciar({"passos": passos}, chave)
+            fim = time.monotonic() + 10
+            while not (s := sequencia.situacao(n))["fim"] and time.monotonic() < fim:
+                time.sleep(.01)
+        return feitos, s
+
+    def test_em_ordem(self):
+        feitos, s = self.rodar([{"app": "a"}, {"tela": "t2"}, {"espera": .1}, {"app": "b"}])
+        self.assertEqual((feitos, s["erro"], s["tela"], s["vez"]), (["a", "b"], None, "t2", 1))
+
+    def test_falha_para_as_proximas(self):
+        feitos, s = self.rodar([{"app": "a"}, {"app": "ruim", "nome": "Ruim"}, {"app": "b"}], ["ruim"])
+        self.assertEqual(feitos, ["a"])
+        self.assertEqual(s["erro"], "Parou na ação 2 (Ruim): não abriu")
+
+    def test_parar_e_nao_rodar_duas_vezes(self):
+        import sequencia
+        b = {"passos": [{"espera": 30}, {"app": "nunca"}]}
+        n = sequencia.iniciar(b, "dupla")
+        self.assertRaises(config.Erro, sequencia.iniciar, b, "dupla")
+        sequencia.parar(n)
+        fim = time.monotonic() + 5
+        while not sequencia.situacao(n)["fim"] and time.monotonic() < fim:
+            time.sleep(.01)
+        self.assertEqual(sequencia.situacao(n)["erro"], "Parado na ação 1 de 2")
+
+
+if __name__ == "__main__":
+    unittest.main()
