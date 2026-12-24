@@ -139,8 +139,8 @@ const vezes = nome => {
     await chegam(2, 'dois polegares');
     await dedos(botao('toque'), [{0: [0, 0]}, {0: [0, 90]}, {0: [0, 170]}]);
     await chegam(0, 'saiu do botão para desistir');
-    await dedos(botao('toque'), [{0: [0, 0]}, {0: [-20, 0]}, {0: [-60, 0]}, {0: [-200, 0]}, {0: [-300, 0]}]);
-    await chegam(0, 'deslizou para outra tela');
+    // Mais da metade da tela: a troca não depende da velocidade. Um toque abriria a pasta.
+    await dedos(botao('Pasta'), [0, -20, -60, -250, -480].map(x => ({0: [x, 0]})));
     await espera(tela, 'Música');
     await irPara(0);
 
