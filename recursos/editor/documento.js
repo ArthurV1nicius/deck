@@ -125,7 +125,7 @@ class Documento {
     this.cfg = cfg;
     this.marcarSalvo(versao);
     Object.assign(this, {historico: [], sel: null, tela: Math.min(this.tela, cfg.paginas.length - 1)});
-    this.catalogo.paginas = cfg.paginas;
+    this.catalogo.cfg = cfg;
   }
 
   /** salvo: o que foi gravado, se mudou algo enquanto salvava. */
@@ -156,7 +156,7 @@ class Documento {
 
   voltarPara(cfg, tela, sel) {
     this.cfg = cfg;
-    this.catalogo.paginas = cfg.paginas;
+    this.catalogo.cfg = cfg;
     this.tela = Math.min(tela, cfg.paginas.length - 1);
     this.sel = sel !== null && sel < this.pagina.botoes.length ? sel : null;
   }
@@ -263,6 +263,26 @@ class Documento {
     return nome();
   }
 
+  /** Escolha da aba Conexão, ou null para o padrão do sistema. Os botões que só abrem o navegador acompanham. */
+  usarNavegador(escolha) {
+    this.mudar(() => {
+      delete this.cfg.perfil_brave;
+      if (escolha) this.cfg.navegador = escolha; else delete this.cfg.navegador;
+      this.rotularNavegador(this.cfg.paginas);
+    });
+  }
+
+  /** Põe o nome e o logo do navegador em uso, menos no que a pessoa escolheu à mão. É a mesma regra de navegadores.py. */
+  rotularNavegador(paginas) {
+    const {nomes, icones} = this.catalogo.navegadores.automaticos;
+    for (const b of paginas.flatMap(p => p.botoes)) {
+      if (b.navegador !== '' || b.em) continue;
+      const {nome, icone} = this.catalogo.navegadorDe(b);
+      if (nomes.includes(b.nome)) b.nome = nome;
+      if (icones.includes(b.icone)) b.icone = icone;
+    }
+  }
+
   novaTela(modelo) {
     const p = structuredClone(sem(modelo, 'texto', 'titulo'));
     p.nome = this.nomeLivre(modelo.nome);
@@ -271,6 +291,7 @@ class Documento {
     p.programas = (p.programas || []).filter(x => !usados.has(x));
     if (!p.programas.length) delete p.programas;
     p.botoes = p.botoes.map(b => this.comCidade(b));
+    this.rotularNavegador([p]);
     this.mudar(() => { this.cfg.paginas.push(p); this.tela = this.cfg.paginas.length - 1; this.sel = null });
   }
 
@@ -338,11 +359,11 @@ class Documento {
   /** Usa telas já conferidas pelo servidor, no lugar das atuais ou depois delas. */
   importar(config, trocar) {
     const novas = structuredClone(config.paginas);
+    this.rotularNavegador(novas);
     this.mudar(() => {
       if (trocar) {
         this.cfg.paginas = novas;
         Object.assign(this, {tela: 0, sel: null});
-        this.catalogo.paginas = novas;
         return;
       }
       const {paginas} = this.cfg, primeira = paginas.length;

@@ -4,10 +4,12 @@ import re
 import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import apoio
 import config
 import grade
+import navegadores
 import programa
 from acoes_comum import ACOES, TECLAS, validar_acao, validar_passos
 
@@ -75,16 +77,11 @@ class Catalogo(unittest.TestCase):
                       botoes=[b for b, _ in casos])
         self.assertEqual(nomes, [n for _, n in casos])
 
-    def test_nomes_do_navegador_escolhido(self):
-        nomes = ("Zen Browser", "Helium", "Brave Web Browser", "Microsoft Edge")
-        botoes = [{"navegador": "", "em": {"id": n}} for n in nomes] + [{"navegador": "https://a.com", "em": {"id": "Helium"}}]
-        r = rodar("""const c = new Catalogo();
-            c.navegadores = {lista: dados.nomes.map(nome => ({id: nome, nome, perfis: []}))};
-            return dados.botoes.map(b => [c.sugestao(b).nome, c.sugestao(b).icone, c.descrever(b)[0]])""",
-                  nomes=nomes, botoes=botoes)
-        self.assertEqual(r, [["Zen", "logo:zenbrowser", "Abrir o Zen Browser"], ["Helium", "logo:heliumbrowser", "Abrir o Helium"],
-                             ["Brave", "logo:brave", "Abrir o Brave Web Browser"],
-                             ["Microsoft Edge", "globo", "Abrir o Microsoft Edge"], ["A", "globo", "Abrir site (Helium)"]])
+    def test_todo_navegador_conhecido_tem_o_logo(self):
+        logos = json.loads((config.RECURSOS / "logos.json").read_text(encoding="utf-8"))
+        for nome, icone in navegadores.LOGOS.items():
+            with self.subTest(nome):
+                self.assertTrue(icone in ("globo", "brave") or icone.removeprefix("logo:") in logos, icone)
 
     def test_todo_botao_padrao_tem_descricao(self):
         botoes = [b for p in ler("botoes-padrao.json") + ler("modelos.json") for b in p["botoes"]]
@@ -209,6 +206,37 @@ class Mudancas(unittest.TestCase):
                          ["Cena 1", "Cena 2", longo, "🎮" * 36 + " 2", "🎮" * 36 + " 3"])
         self.assertEqual(c["paginas"][1], {"nome": "Cena 2", "pasta": True, "botoes": c["paginas"][0]["botoes"]})
         programa.validar(c)
+
+    def test_botoes_acompanham_o_navegador_escolhido(self):
+        """Só o que abre o navegador sem site, e menos o nome ou ícone que a pessoa escolheu."""
+        def abre(x, nome, icone, **mais):
+            return {"nome": nome, "icone": icone, "x": x, "y": 0, "navegador": "", **mais}
+
+        achados = [{"id": i, "nome": n, "pasta": None} for i, n in (("v", "Vivaldi"), ("e", "Microsoft Edge"), ("n", "Novo"))]
+        with mock.patch("navegadores.ler_config", dict):
+            nav = navegadores.para_o_editor(lambda: achados, lambda: achados[1])
+        c = {"perfil_brave": "", "paginas": [{"nome": "A", "botoes": [
+            abre(0, "Brave", "brave"), abre(1, "Internet", "globo"), abre(2, "Navegador", "img:0123456789abcdef.png"),
+            abre(3, "Novo", "globo", em={"id": "n"}), abre(4, "Brave", "brave", navegador="https://brave.com")]}]}
+        mudou, padrao, voltou, modelo, novo, no_botao = rodar(ABRIR + """
+            const ver = i => d.cfg.paginas[i].botoes.map(b => [b.nome, b.icone]);
+            d.catalogo.navegadores = dados.nav;
+            d.usarNavegador({id: 'v', perfil: 'x'});
+            const mudou = [ver(0), 'perfil_brave' in d.cfg, d.cfg.navegador];
+            d.novaTela({nome: 'M', botoes: [{x: 0, y: 0, nome: 'Navegador', icone: 'globo', navegador: ''}]});
+            const modelo = ver(1), novo = d.comAcao({}, {navegador: ''}), noBotao = d.comAcao(novo, {navegador: '', em: {id: 'n'}});
+            d.desfazer();
+            d.usarNavegador(null);
+            const padrao = ver(0);
+            d.desfazer(); d.desfazer();
+            return [mudou, padrao, d.cfg, modelo, novo, noBotao]""", c=c, nav=nav)
+        resto = [["Novo", "globo"], ["Brave", "brave"]]
+        self.assertEqual(mudou, [[["Vivaldi", "logo:vivaldi"], ["Internet", "logo:vivaldi"],
+                                  ["Vivaldi", "img:0123456789abcdef.png"], *resto], False, {"id": "v", "perfil": "x"}])
+        self.assertEqual(padrao[0], ["Microsoft Edge", "logo:microsoftedge"], "o padrão do sistema também tem nome")
+        self.assertEqual(voltou, c, "um Desfazer volta a escolha e os botões")
+        self.assertEqual(modelo, [["Vivaldi", "logo:vivaldi"]])
+        self.assertEqual((novo["nome"], no_botao["nome"], no_botao["icone"]), ("Vivaldi", "Novo", "globo"))
 
     def test_exportar_e_importar(self):
         c = {"navegador": {"id": "zen"}, "novidades": 4, "paginas": [

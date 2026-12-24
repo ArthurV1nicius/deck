@@ -231,7 +231,8 @@ const nomeDaFonte = b => b.fonte && b.fonte.length <= 16 ? b.fonte : '';
 /** Nomes que dependem do PC: aplicativos instalados, saídas de som e as telas do usuário. */
 class Catalogo {
   constructor() {
-    Object.assign(this, {apps: [], apelidos: {}, saidas: [], sons: [], paginas: [], navegadores: {lista: []}});
+    Object.assign(this, {apps: [], apelidos: {}, saidas: [], sons: [], cfg: {paginas: []}, navegadores: {lista: [],
+      padrao: {nome: '', botao: {nome: 'Navegador', icone: 'globo'}}, automaticos: {nomes: [], icones: []}}});
   }
 
   app(ident) {
@@ -252,6 +253,13 @@ class Catalogo {
     return this.navegadores.lista.find(n => n.id === b.em?.id)?.nome || '';
   }
 
+  /** {nome, icone} do navegador que o botão abre: o dele, o da aba Conexão ou o padrão do sistema. */
+  navegadorDe(b) {
+    const {lista, padrao, atual} = this.navegadores, {cfg} = this, achar = e => e && lista.find(n => n.id === e.id);
+    // Sem escolha feita aqui, pode valer o Brave, de uma versão anterior.
+    return (achar(b.em) || achar(cfg.navegador || 'perfil_brave' in cfg && atual) || padrao).botao;
+  }
+
   /** [texto, símbolo] do que o botão faz. */
   descrever(b) {
     const k = chaveAcao(b), o = k && daLista(b).opcao, v = b[k];
@@ -259,7 +267,7 @@ class Catalogo {
     if (o) return [o.nome + (b.fonte ? ': ' + b.fonte : ''), o.icone];
     switch (k) {
       case 'tela': {
-        const p = this.paginas.find(p => p.id === v);
+        const p = this.cfg.paginas.find(p => p.id === v);
         if (!p) return ['Tela que não existe', 'pasta'];
         return [(p.pasta ? 'Abrir pasta: ' : 'Abrir tela: ') + p.nome, p.pasta ? 'pasta' : 'cena'];
       }
@@ -292,7 +300,7 @@ class Catalogo {
     if (k === 'saida') {
       Object.assign(s, {nome: this.saidas.find(x => x.id === v)?.nome || 'Saída', icone: 'saida', cor: LARANJA});
     } else if (k === 'tela') {
-      const p = this.paginas.find(p => p.id === v);
+      const p = this.cfg.paginas.find(p => p.id === v);
       Object.assign(s, {nome: p?.nome || '', icone: p && !p.pasta ? 'cena' : 'pasta'});
     } else if (k === 'passos') {
       Object.assign(s, {nome: 'Várias ações', icone: 'raio', cor: ROXO});
@@ -301,14 +309,13 @@ class Catalogo {
     } else if (k === 'app') {
       const nome = tem(TITULOS, v.toLowerCase()) || this.app(v) ? this.nomePrograma(v) : '';
       Object.assign(s, {nome, icone: tem(L, v) ? v : logoDe(nome), app: this.app(v)});
+    } else if (k === 'navegador' && !v) {
+      Object.assign(s, this.navegadorDe(b));
     } else if (k === 'navegador') {
       let host = '';
       try { host = new URL(v).hostname.replace(/^www\./, '') } catch { /* endereço ainda incompleto */ }
-      const partes = host.split('.'), parte = partes.at(-2) || '';
-      const meu = v ? '' : this.nomeNavegador(b).replace(/ (web )?browser$/i, '');
-      const logo = meu ? logoDe(meu + ' browser') : logoDe(partes[0]) || logoDe(parte);
-      Object.assign(s, {nome: meu || (logo ? LOGOS[logo.slice(5)][0] : parte ? capitalizar(parte) : v ? '' : 'Navegador'),
-        icone: logo || 'globo'});
+      const partes = host.split('.'), parte = partes.at(-2) || '', logo = logoDe(partes[0]) || logoDe(parte);
+      Object.assign(s, {nome: logo ? LOGOS[logo.slice(5)][0] : parte ? capitalizar(parte) : '', icone: logo || 'globo'});
     } else if (k === 'teclas') {
       Object.assign(s, {nome: verTeclas(v).replaceAll(' (posição)', ''), icone: 'janelas'});
     } else if (k === 'abrir') {

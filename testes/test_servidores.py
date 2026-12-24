@@ -87,6 +87,11 @@ class Celular(unittest.TestCase):
         self.assertNotIn(SEGREDO, json.dumps(d))
         self.assertTrue(d["paginas"][0]["botoes"][2]["segurar"], "sequência que mexe na live exige segurar")
 
+    def test_botao_do_navegador(self):
+        with botao_do_navegador():
+            b = self.pedir("/api/botoes")[1]["paginas"][0]["botoes"][0]
+        self.assertEqual((b["nome"], b["icone"], len(b["svg"])), ("Zen", "logo:zenbrowser", 2))
+
     def test_apertar(self):
         with mock.patch.object(servidor.acoes, "apertar", return_value={"ok": True}) as acionar:
             self.assertEqual(self.apertar(), (200, {"ok": True}))
@@ -147,6 +152,13 @@ class Celular(unittest.TestCase):
             self.assertNotIn(b"PRIVATE", der)
 
 
+def botao_do_navegador():
+    """Grava um botão com o nome de outro navegador, e deixa só o Zen instalado."""
+    config.salvar(telas({"nome": "Brave", "icone": "brave", "x": 0, "y": 0, "navegador": ""}) | {"navegador": {"id": "z"}}, None)
+    zen = {"id": "z", "nome": "Zen Browser", "comando": ["zen"], "pasta": None}
+    return mock.patch.object(programa.acoes, "instalados", lambda: [zen])
+
+
 class Fila(unittest.TestCase):
     def test_muitas_conexoes_ao_mesmo_tempo(self):
         """O navegador abre várias de uma vez, antes de o Deck atender a primeira."""
@@ -165,6 +177,12 @@ class Editor(unittest.TestCase):
         k = {"X_Token": programa.CHAVE, "Host": f"127.0.0.1:{programa.PORTA}"} | k
         return pedir(programa.PORTA, caminho, "GET" if corpo is None else "POST",
                      None if corpo is None else corpo if isinstance(corpo, str) else json.dumps(corpo), **k)
+
+    def test_botao_do_navegador(self):
+        with botao_do_navegador():
+            b = self.pedir("/api/config")[1]["config"]["paginas"][0]["botoes"][0]
+        self.assertEqual((b["nome"], b["icone"]), ("Zen", "logo:zenbrowser"))
+        self.assertEqual(config.ler_config()["paginas"][0]["botoes"][0]["nome"], "Brave", "o arquivo só muda ao salvar")
 
     def test_so_com_a_chave_e_por_este_pc(self):
         self.assertEqual(self.pedir("/api/config")[0], 200)

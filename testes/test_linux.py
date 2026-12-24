@@ -241,6 +241,34 @@ class Navegadores(unittest.TestCase):
         shutil.rmtree(self.casa / ".config/BraveSoftware")
         self.assertEqual(self.abrir(), ["xdg-open", "https://a.com"])
 
+    def test_nome_e_logo_nos_botoes(self):
+        """O arquivo pode ter o nome antigo: o celular e o editor recebem o do navegador que abre."""
+        def ver(**config):
+            self.config = config
+            botoes = [{"nome": "Navegador", "icone": "globo", "navegador": ""}, {"nome": "Brave", "icone": "x", "navegador": ""},
+                      {"nome": "Brave", "icone": "brave", "navegador": "https://a.com"}, {"nome": "Brave", "app": "brave"}]
+            c = {"paginas": [{"botoes": botoes}], **config}
+            navegadores.rotular(c, self.a.instalados, self.a.navegador_padrao)
+            self.assertEqual([b["nome"] for b in botoes[2:]], ["Brave", "Brave"], "estes não abrem só o navegador")
+            return [(b["nome"], b["icone"]) for b in botoes[:2]]
+
+        self.instalar("zen", "Zen Browser", "zen %u")
+        self.instalar("firefox", "Firefox Web Browser", "firefox %u")
+        self.addCleanup(navegadores._em_uso.cache_clear)
+        self.assertEqual(ver(), [("Navegador", "globo"), ("Navegador", "x")], "sem saber qual é o padrão")
+        self.assertEqual(ver(navegador={"id": "zen"}), [("Zen", "logo:zenbrowser"), ("Zen", "x")])
+        self.padrao = "firefox.desktop"
+        navegadores._em_uso.cache_clear()
+        self.assertEqual(ver()[0], ("Firefox", "logo:firefoxbrowser"))
+        self.assertEqual(ver(navegador={"id": "sumiu"})[0], ("Firefox", "logo:firefoxbrowser"))
+
+    def test_nomes_que_cada_sistema_usa(self):
+        for nome, esperado in (("Mozilla Firefox", ("Firefox", "logo:firefoxbrowser")), ("Firefox ESR", ("Firefox ESR", "logo:firefoxbrowser")),
+                               ("Brave Web Browser", ("Brave", "brave")), ("Brave Origin", ("Brave Origin", "logo:braveorigin")),
+                               ("Opera GX Stable", ("Opera GX Stable", "logo:operagx")), ("Zenith", ("Zenith", "globo"))):
+            with self.subTest(nome):
+                self.assertEqual(tuple(navegadores.no_botao({"nome": nome}).values()), esperado)
+
     def test_perfil_apagado_da_mensagem(self):
         self.instalar("vivaldi", "Vivaldi", "vivaldi %U")
         self.chromium(".config/vivaldi", Default="Casa", Profile_1="Jogos")

@@ -242,6 +242,7 @@ class Programa(BaseHTTPRequestHandler):
         try:
             if url.path == "/api/config":
                 dados, versao = config.ler_com_versao()
+                navegadores.rotular(dados, acoes.instalados, acoes.navegador_padrao)
                 self.responder(200, {
                     "config": dados, "versao": versao, "teclas": list(TECLAS),
                     "apelidos": acoes.apelidos(),

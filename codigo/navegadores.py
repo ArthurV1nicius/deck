@@ -7,11 +7,20 @@ os baseados no Firefox (Zen, LibreWolf, Floorp, Waterfox…), o profiles.ini.
 """
 import configparser
 import json
+import re
+import time
 from contextlib import closing
+from functools import lru_cache
 
 from config import Erro, ler_config
 
 CHROMIUM, FIREFOX = "Local State", "profiles.ini"
+# Ícone de cada navegador nos botões. O Chromium e o Waterfox não têm logo no Deck.
+LOGOS = {"Brave": "brave", "Brave Origin": "logo:braveorigin", "Google Chrome": "logo:googlechrome", "Chromium": "globo",
+         "Microsoft Edge": "logo:microsoftedge", "Firefox": "logo:firefoxbrowser", "Vivaldi": "logo:vivaldi",
+         "Helium": "logo:heliumbrowser", "Zen": "logo:zenbrowser", "LibreWolf": "logo:librewolf",
+         "Floorp": "logo:floorp", "Waterfox": "globo", "Opera": "logo:opera", "Opera GX": "logo:operagx"}
+NEUTRO = {"nome": "Navegador", "icone": "globo"}
 
 
 # --- perfis -----------------------------------------------------------------
@@ -111,6 +120,42 @@ def comando(instalados, padrao, url, do_botao=None):
     return n and [*n["comando"], *argumentos(n, perfil), *([url] if url else [])]
 
 
+# --- nome e logo nos botões -------------------------------------------------
+def no_botao(navegador):
+    """O nome e o ícone que um navegador tem em um botão."""
+    if not navegador:
+        return NEUTRO
+    nome = re.sub(r"^Mozilla | (Web )?Browser$", "", navegador["nome"], flags=re.I)[:60]
+    achados = [n for n in LOGOS if re.search(rf"\b{n}\b", nome, re.I)]  # "Firefox ESR" também usa o do Firefox
+    return {"nome": nome, "icone": LOGOS[max(achados, key=len)] if achados else "globo"}
+
+
+def automaticos(achados):
+    """Os nomes e ícones que o Deck pode trocar em um botão. Qualquer outro foi escolhido à mão."""
+    return {"nomes": sorted({NEUTRO["nome"], *LOGOS, *(no_botao(n)["nome"] for n in achados)}),
+            "icones": sorted({NEUTRO["icone"], "logo:brave", "logo:firefox", *LOGOS.values()})}
+
+
+@lru_cache(maxsize=4)
+def _em_uso(instalados, padrao, escolha, minuto):
+    """O que vai nos botões. O celular pergunta a toda hora, e procurar os navegadores demora: vale por um minuto."""
+    achados = instalados()
+    return no_botao(escolher(lambda: achados)[0] or padrao()), automaticos(achados)
+
+
+def rotular(config, instalados, padrao):
+    """Põe o nome e o logo do navegador em uso nos botões que só o abrem, menos no que foi escolhido à mão."""
+    botoes = [b for p in config["paginas"] for b in p.get("botoes", []) if b.get("navegador") == "" and not b.get("em")]
+    if not botoes:
+        return
+    escolha = json.dumps([config.get("navegador"), config.get("perfil_brave")])
+    novo, trocaveis = _em_uso(instalados, padrao, escolha, time.monotonic() // 60)
+    for b in botoes:
+        for campo in ("nome", "icone"):
+            if b.get(campo) in trocaveis[campo + "s"]:
+                b[campo] = novo[campo]
+
+
 # --- editor -----------------------------------------------------------------
 def para_o_editor(instalados, padrao):
     """Os navegadores e perfis deste PC, o padrão do sistema e o que está valendo para todos os botões."""
@@ -120,9 +165,11 @@ def para_o_editor(instalados, padrao):
         atual = {"id": n["id"], "perfil": perfil} if n else atual
     except Erro:
         pass  # arquivo de botões com erro: o editor já mostra
-    return {"lista": [{"id": n["id"], "nome": n["nome"],
+    do_sistema = padrao()
+    return {"lista": [{"id": n["id"], "nome": n["nome"], "botao": no_botao(n),
                        "perfis": [{"id": i, "nome": nome} for i, nome in ler_perfis(n).items()]} for n in achados],
-            "padrao": (padrao() or {}).get("nome", ""), "atual": atual}
+            "padrao": {"nome": do_sistema["nome"] if do_sistema else "", "botao": no_botao(do_sistema)},
+            "atual": atual, "automaticos": automaticos(achados)}
 
 
 def situacao(instalados):

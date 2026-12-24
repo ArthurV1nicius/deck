@@ -106,6 +106,9 @@ em **Abrir em**, na lateral de um botão, se for só para ele. Aparecem os naveg
 um, os perfis deles: Chrome, Chromium, Edge, Brave, Vivaldi, Helium, Firefox, Zen, LibreWolf, Floorp e Waterfox. Outros
 navegadores, como o Opera, também podem ser escolhidos, mas sem a lista de perfis.
 
+Um botão que só abre o navegador, sem site, mostra o nome e o logo dele. Se você der outro nome ou ícone ao botão, eles
+ficam como estão.
+
 **Exportar** cria um arquivo com todas as telas, ou só a atual, e com as imagens dos botões. Serve de cópia de segurança
 e para levar tudo a outro PC. **Importar** junta as telas do arquivo às suas ou troca as suas por elas, e nada é gravado
 até você salvar. Antes, mostra os comandos que vêm no arquivo: só aceite se confia em quem o fez.

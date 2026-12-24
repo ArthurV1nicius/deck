@@ -793,11 +793,8 @@ function itemUsado(i) {
     const {padrao, atual} = doc.catalogo.navegadores;
     // Sem escolha feita aqui, vale o que o Deck está usando: pode ser o Brave, de uma versão anterior.
     extra = escolhaDeNavegador(doc.cfg.navegador || ('perfil_brave' in doc.cfg ? atual : null),
-      'Padrão do sistema' + (padrao && ` (${padrao})`), novo => {
-        doc.mudar(() => {
-          delete doc.cfg.perfil_brave;
-          if (novo) doc.cfg.navegador = novo; else delete doc.cfg.navegador;
-        });
+      'Padrão do sistema' + (padrao.nome && ` (${padrao.nome})`), novo => {
+        doc.usarNavegador(novo);
         avisar('Clique em Salvar para usar este navegador');
       });
   }

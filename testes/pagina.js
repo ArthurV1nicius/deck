@@ -54,11 +54,12 @@ const ler = () => JSON.parse(fs.readFileSync(arquivo, 'utf8'));
 
   await etapa('nome, desfazer e salvar', async () => {
     await peca(0).click();
+    const antes = await campo('nome').inputValue();  // o do navegador padrão, se der para saber qual é
     await campo('nome').fill('');
     await campo('nome').pressSequentially('Site');
     await peca(0).locator('text', {hasText: /^Site$/}).waitFor();
     await p.locator('#desfazer').click();
-    assert.equal(await campo('nome').inputValue(), 'Navegador');
+    assert.equal(await campo('nome').inputValue(), antes);
     assert.ok(await p.locator('#salvar').isDisabled());
     await campo('nome').fill('Site');
     await p.keyboard.press('Control+s');
@@ -73,6 +74,8 @@ const ler = () => JSON.parse(fs.readFileSync(arquivo, 'utf8'));
     await lista(conexao, 'Navegador').selectOption(nome);
     await p.locator('#salvar').click();
     await espera(() => ler().navegador, {id});
+    const {nome: seu, icone} = ler().paginas[0].botoes[0];
+    assert.deepEqual([seu, icone], ['Site', nome === 'Vivaldi' ? 'logo:vivaldi' : 'logo:microsoftedge']);
     await p.locator('#aba-botoes').click();
     if (process.platform === 'win32') return;  // os perfis de lá são os do PC de verdade
     await peca(0).click();

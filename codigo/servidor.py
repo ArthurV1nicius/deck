@@ -18,6 +18,7 @@ import clima
 import conexao
 import config
 import foco
+import navegadores
 import programa
 import sequencia
 from conexao import PORTA
@@ -227,6 +228,7 @@ class Celular(BaseHTTPRequestHandler):
                 self.responder(200, (config.ICONES / self.path[7:]).read_bytes(), "image/png")
             elif self.path == "/api/botoes":
                 dados, versao = config.ler_com_versao()
+                navegadores.rotular(dados, acoes.instalados, acoes.navegador_padrao)
                 self.responder(200, {
                     "versao": versao, "pagina": versao_pagina(),
                     "foco": any(p.get("programas") for p in dados["paginas"]),
