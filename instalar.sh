@@ -21,6 +21,12 @@ if [ -d "$pasta/codigo" ] && [ -d "$pasta/recursos" ]; then
     rm -f "$pasta/$nome"
   done
   rm -f "$pasta/__pycache__"/deck.*.pyc
+  # O editor era uma janela em Qt; agora é uma página, em recursos/editor.
+  for nome in catalogo desenho dialogos_qt documento editor_qt janela_qt; do
+    rm -f "$pasta/codigo/editor/$nome.py" "$pasta/codigo/editor/__pycache__/$nome".*.pyc
+  done
+  rm -f "$pasta/testes/test_catalogo.py" "$pasta/testes/test_documento.py" "$pasta/testes/test_editor_qt.py"
+  rmdir "$pasta/codigo/editor/__pycache__" "$pasta/codigo/editor" 2>/dev/null || true
   rmdir "$pasta/__pycache__" 2>/dev/null || true
 fi
 destino="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
@@ -39,7 +45,9 @@ KillMode=process
 [Install]
 WantedBy=graphical-session.target
 FIM
-# Atalho no menu de aplicativos para o programa de configuração.
+# O ícone ao lado do relógio não existe mais.
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/deck-bandeja.desktop"
+# Atalho no menu de aplicativos para o editor dos botões.
 menu="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 mkdir -p "$menu"
 cat > "$menu/deck-programa.desktop" <<FIM
@@ -55,5 +63,7 @@ systemctl --user daemon-reload
 systemctl --user enable deck.service
 systemctl --user restart deck.service
 echo "Pronto. Para mudar os botões, abra o Deck no menu de aplicativos."
-python3 -c "import PySide6.QtSvg" 2>/dev/null || echo "Falta instalar o que a janela usa: sudo pacman -S --needed pyside6 qt6-svg"
+if ps -u "$(id -u)" -o args= | grep -F "$pasta/deck.py" | grep -q -e --bandeja -e --programa; then
+  echo "O ícone antigo ao lado do relógio some quando você sair da sessão."
+fi
 echo "Para ver o link: journalctl --user -u deck -n 30 --no-pager -o cat"

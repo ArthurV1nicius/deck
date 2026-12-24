@@ -17,9 +17,8 @@ from urllib.request import urlopen
 
 import midia_windows as midia
 import som_windows as som
-from acoes_comum import (NOME_TECLA, TECLAS, VOLUME, criar_apertar, escolha, obs, pasta_perfil,
-                         perfis_brave)
-from comum import SEM_JANELA
+from acoes_comum import TECLAS, VOLUME, criar_apertar, escolha, obs, pasta_perfil, perfis_brave
+from comum import SEM_JANELA, para_png
 from comum_windows import (SOLTAR, caminho_do_processo, guid, janelas, metodo, no_fio, processo_da_janela,
                            processos, texto, user32)
 from conexao import ADB_BAIXADO, achar_adb
@@ -63,12 +62,6 @@ class _Entrada(ctypes.Structure):
 CODIGOS = {89: 0x73, 96: 0x11c, 98: 0x135, 99: 0x137, 102: 0x147, 103: 0x148, 104: 0x149, 105: 0x14b,
            106: 0x14d, 107: 0x14f, 108: 0x150, 109: 0x151, 110: 0x152, 111: 0x153, 125: 0x15b,
            **{183 + n: 0x64 + n for n in range(11)}, 194: 0x76}  # F13 a F24
-DO_CODIGO = {CODIGOS.get(c, c): nome for c, nome in NOME_TECLA.items()} | {0x15c: "super", 0x11d: "ctrl"}
-
-
-def tecla_do_codigo(codigo):
-    """Nome da tecla pelo código que a janela recebe."""
-    return DO_CODIGO.get(codigo)
 
 
 def apertar_teclas(nomes):
@@ -213,8 +206,6 @@ def _icone(caminho, lado=96):
 
 
 def _para_png(imagem):
-    from PySide6.QtCore import QBuffer, QIODevice
-    from PySide6.QtGui import QImage
     gdi = ctypes.WinDLL("gdi32")
     gdi.GetDIBits.argtypes = (wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT, ctypes.c_void_p,
                               ctypes.c_void_p, wintypes.UINT)
@@ -232,13 +223,7 @@ def _para_png(imagem):
     gdi.DeleteObject(imagem)
     if altura < 16 or linhas != altura:
         return None
-    dados = pontos.raw[:largura * altura * 4]
-    # Ícones antigos não têm transparência: todos os pontos viriam invisíveis.
-    tipo = QImage.Format.Format_ARGB32_Premultiplied if any(dados[3::4]) else QImage.Format.Format_RGB32
-    b = QBuffer()
-    b.open(QIODevice.OpenModeFlag.WriteOnly)
-    QImage(dados, largura, altura, largura * 4, tipo).save(b, "PNG")
-    return bytes(b.data())
+    return para_png(pontos.raw[:largura * altura * 4], largura, altura)
 
 
 # --- abrir coisas -----------------------------------------------------------

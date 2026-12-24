@@ -269,7 +269,7 @@ class OBS:
                 if not nome:
                     raise ErroOBS("Não achei esse áudio no OBS")
                 if fonte and self._escolhida(acao, fonte, None) is None:
-                    raise ErroOBS(f'O OBS não tem mais a fonte "{fonte}". Escolha outra no programa do Deck')
+                    raise ErroOBS(f'O OBS não tem mais a fonte "{fonte}". Escolha outra no editor do Deck')
                 self.pedir("SetInputMute", inputName=nome, inputMuted=modo == "desligar" if modo else not self._mudo(nome))
             elif acao == "camera":
                 cena = self.pedir("GetSceneList")["currentProgramSceneName"]

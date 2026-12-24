@@ -1,0 +1,214 @@
+// Usado por test_pagina.py. Argumentos: endereço de entrada do editor e a pasta temporária do teste.
+const {chromium} = require('playwright'), assert = require('assert/strict'), fs = require('fs'), path = require('path');
+const [link, pasta] = process.argv.slice(2), arquivo = path.join(pasta, 'dados', 'deck', 'botoes.json');
+const ler = () => JSON.parse(fs.readFileSync(arquivo, 'utf8'));
+
+(async () => {
+  const navegador = await chromium.launch(), erros = [];
+  const nova = async () => {
+    const p = await (await navegador.newContext({viewport: {width: 1280, height: 800}})).newPage();
+    p.setDefaultTimeout(8000);
+    p.on('pageerror', e => erros.push(e.stack));
+    p.on('console', m => /Content Security Policy/.test(m.text()) && erros.push(m.text()));
+    return p;
+  };
+  const p = await nova(), campo = nome => p.locator(`#opcoes [data-nome=${nome}]`), peca = i => p.locator(`[data-peca="${i}"]`);
+  const pecas = () => p.locator('.peca').count(), janela = () => p.locator('dialog[open]').last();
+  const aviso = async texto => p.locator('#aviso', {hasText: texto}).waitFor();
+  const arrastar = async (de, para, posicao) => {
+    const a = await de.boundingBox(), b = await para.boundingBox();
+    await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(b.x + b.width / 2, b.y + b.height * (posicao ?? .5), {steps: 6});
+    await p.mouse.up();
+    await p.waitForTimeout(80);
+  };
+  /** Espera ler() devolver o esperado: algumas escolhas passam pelo servidor antes de aparecer. */
+  const espera = async (ler, esperado) => {
+    let visto;
+    for (let n = 0; n < 60; n++) {
+      visto = await ler();
+      try { return assert.deepEqual(visto, esperado) } catch { await p.waitForTimeout(50) }
+    }
+    assert.deepEqual(visto, esperado);
+  };
+  const etapa = async (nome, fazer) => {
+    try { await fazer() } catch (e) {
+      await p.screenshot({path: path.join(pasta, 'falha.png')});
+      throw new Error(`${nome}: ${e.stack}`);
+    }
+  };
+
+  await etapa('entrar', async () => {
+    await p.goto(link);
+    await p.locator('#programa').waitFor();
+    assert.equal(await pecas(), 15);
+    assert.ok(!p.url().includes('#'), 'o código sai do endereço');
+    await p.reload();
+    await p.locator('#programa').waitFor();
+    const outra = await nova();
+    await outra.goto(link);
+    await outra.getByText('já foi usado').waitFor();
+    await outra.close();
+  });
+
+  await etapa('nome, desfazer e salvar', async () => {
+    await peca(0).click();
+    await campo('nome').fill('');
+    await campo('nome').pressSequentially('Site');
+    await peca(0).locator('text', {hasText: /^Site$/}).waitFor();
+    await p.locator('#desfazer').click();
+    assert.equal(await campo('nome').inputValue(), 'Brave');
+    assert.ok(await p.locator('#salvar').isDisabled());
+    await campo('nome').fill('Site');
+    await p.keyboard.press('Control+s');
+    await aviso('Salvo');
+    assert.equal(ler().paginas[0].botoes[0].nome, 'Site');
+  });
+
+  await etapa('arrastar', async () => {
+    const lugar = i => peca(i).evaluate(e => [e.offsetLeft, e.offsetTop]), [a, b] = [await lugar(0), await lugar(6)];
+    await arrastar(peca(0), peca(6));
+    assert.deepEqual([await lugar(0), await lugar(6)], [b, a], 'trocam de lugar');
+    await p.locator('#desfazer').click();
+    await arrastar(peca(14), p.locator('[data-tela="2"]'));
+    assert.equal(await p.locator('[data-tela="2"]').getAttribute('aria-current'), 'true');
+    await p.locator('#desfazer').click();
+    assert.equal(await pecas(), 15);
+    await arrastar(p.locator('[data-tela="0"]'), p.locator('[data-tela="1"]'), .9);
+    assert.equal(await p.locator('[data-tela="1"]').innerText(), 'Principal');
+    await p.locator('#desfazer').click();
+  });
+
+  await etapa('mudar o tamanho de um painel', async () => {
+    await p.locator('[data-tela="5"]').click();
+    await peca(0).click();
+    const antes = await campo('w').inputValue(), c = await peca(0).locator('.canto').boundingBox();
+    await p.mouse.move(c.x + 11, c.y + 11);
+    await p.mouse.down();
+    await p.mouse.move(c.x - 130, c.y + 11, {steps: 6});
+    await p.mouse.up();
+    await p.waitForTimeout(80);
+    assert.ok(+await campo('w').inputValue() < +antes);
+    await campo('h').fill('2');
+    await campo('h').press('Tab');
+    assert.equal(await campo('h').inputValue(), '2');
+  });
+
+  await etapa('teclado', async () => {
+    await p.locator('[data-tela="0"]').click();
+    await peca(0).focus();
+    await p.keyboard.press('Enter');
+    await p.keyboard.press('ArrowRight');
+    assert.equal(await peca(1).getAttribute('aria-pressed'), 'true');
+    await p.keyboard.press('Delete');
+    assert.equal(await pecas(), 14);
+  });
+
+  await etapa('criar um botão com atalho gravado', async () => {
+    await p.locator('.vago').first().click();
+    for (const c of await janela().locator('nav button').all()) await c.click();
+    await janela().locator('[data-chave=teclas]').click();
+    await janela().locator('.gravar').click();
+    await p.keyboard.press('Control+Shift+K');
+    assert.equal(await janela().locator('.gravar').innerText(), 'Ctrl + Shift + K');
+    await janela().getByRole('button', {name: 'Usar', exact: true}).click();
+    await espera(() => campo('nome').inputValue(), 'Ctrl + Shift + K');
+  });
+
+  await etapa('ícones', async () => {
+    await campo('trocarIcone').click();
+    await janela().locator('[type=search]').fill('blender');
+    await janela().getByRole('option', {name: 'Blender', exact: true}).dblclick();
+    await espera(() => campo('trocarIcone').innerText(), 'Blender');
+    await campo('trocarIcone').click();
+    await janela().locator('[data-chave=imagem]').click();
+    await janela().locator('[type=file]').setInputFiles(path.join(__dirname, '..', 'recursos', 'deck.svg'));
+    await janela().getByRole('button', {name: 'Usar ícone'}).click();
+    await p.locator('.peca[aria-pressed=true] image').waitFor({state: 'attached'});
+  });
+
+  await etapa('várias ações', async () => {
+    await campo('trocarAcao').click();
+    await janela().locator('[data-chave=passos]').click();
+    await janela().getByRole('button', {name: 'Usar', exact: true}).click();
+    await campo('addEspera').click();
+    await campo('segundos').fill('0.2');
+    await campo('segundos').press('Tab');
+    await campo('addPasso').click();
+    await janela().locator('[data-chave=comando]').click();
+    await janela().locator('.lado input').fill(`touch '${pasta}/acionado'`);
+    await janela().getByRole('button', {name: 'Usar', exact: true}).click();
+    await espera(() => p.locator('.passos .item').allInnerTexts(),
+      ['Atalho Ctrl + Shift + K', 'Esperar 0,2 s', 'Executar comando']);
+    await arrastar(p.locator('.passos .item').nth(0), p.locator('.passos .item').nth(2), .9);
+    await campo('passo2').click();
+    await campo('tirarPasso').click();
+    await campo('testar').click();
+    await aviso('Botão acionado');
+    assert.ok(fs.existsSync(path.join(pasta, 'acionado')));
+  });
+
+  await etapa('escolher arquivo', async () => {
+    fs.mkdirSync(path.join(pasta, 'Documentos'));
+    await p.locator('[data-tela="2"]').click();
+    await p.locator('.vago').first().click();
+    await janela().locator('[data-chave=abrir]').click();
+    await janela().getByRole('button', {name: 'Escolher pasta…'}).click();
+    await janela().getByRole('option', {name: 'Documentos'}).dblclick();
+    await janela().getByText('Nenhuma pasta aqui dentro.').waitFor();
+    await janela().getByRole('button', {name: 'Usar esta pasta'}).click();
+    await janela().getByRole('button', {name: 'Usar', exact: true}).click();
+    await espera(() => campo('nome').inputValue(), 'Documentos');
+  });
+
+  await etapa('cada modelo e cada peça', async () => {
+    await p.locator('#nova-tela').click();
+    const modelos = await janela().locator('.modelos button').count();
+    await p.keyboard.press('Escape');
+    for (let m = 0; m < modelos; m++) {
+      await p.locator('#nova-tela').click();
+      await janela().locator('.modelos button').nth(m).click();
+      await espera(() => p.evaluate(() => document.activeElement.dataset.nome), 'nomeTela');
+      for (let i = 0, n = await pecas(); i < n; i++) {
+        await peca(i).click();
+        assert.ok(await p.locator('#opcoes h2').innerText());
+      }
+    }
+    await p.locator('#salvar').click();
+    await aviso('Salvo');
+  });
+
+  await etapa('apagar tela', async () => {
+    const telas = await p.locator('[data-tela]').count();
+    await p.locator('[data-tela]').last().click();
+    await campo('apagarTela').click();
+    await janela().getByRole('button', {name: 'Apagar tela'}).click();
+    await espera(() => p.locator('[data-tela]').count(), telas - 1);
+    await p.locator('#desfazer').click();
+  });
+
+  await etapa('mudança feita fora da página', async () => {
+    const c = ler();
+    c.paginas[1].nome = 'De fora';
+    fs.writeFileSync(arquivo, JSON.stringify(c));
+    await p.locator('[data-tela="0"]').click();
+    await campo('nomeTela').fill('Minha');
+    await p.locator('#salvar').click();
+    await janela().getByText('mudados fora desta aba').waitFor();
+    assert.notEqual(ler().paginas[0].nome, 'Minha');
+    await janela().getByRole('button', {name: 'Carregar o que está no arquivo'}).click();
+    await p.locator('[data-tela="1"]', {hasText: 'De fora'}).waitFor();
+  });
+
+  await etapa('conexão e desligar', async () => {
+    await p.locator('#aba-conexao').click();
+    await p.getByText('O que o Deck usa').waitFor();
+    await p.getByRole('button', {name: 'Desligar o Deck'}).click();
+    await janela().getByRole('button', {name: 'Desligar'}).click();
+    await p.getByText('O Deck foi desligado').waitFor();
+  });
+
+  await navegador.close();
+  assert.deepEqual(erros, []);
+})().catch(e => { console.error(e.message || e); process.exit(1) });

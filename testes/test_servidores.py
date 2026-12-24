@@ -1,4 +1,5 @@
-"""Os dois servidores, com pedidos de verdade: o do celular e o da janela de configuração."""
+"""Os dois servidores, com pedidos de verdade: o do celular e o do editor."""
+import base64
 import http.client
 import json
 import ssl
@@ -8,6 +9,7 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.parse import quote
 
 import apoio
 import certificado
@@ -15,6 +17,7 @@ import config
 import programa
 import servidor
 from apoio import botao, telas
+from comum import para_png
 
 SEGREDO = "comando-secreto"
 
@@ -119,7 +122,7 @@ class Celular(unittest.TestCase):
             self.assertNotIn(b"PRIVATE", der)
 
 
-class Janela(unittest.TestCase):
+class Editor(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         programa.iniciar(lambda: None)
@@ -134,6 +137,61 @@ class Janela(unittest.TestCase):
         self.assertEqual(self.pedir("/api/config", X_Token="")[0], 401)
         self.assertEqual(self.pedir("/api/testar", {"botao": {}}, X_Token="x")[0], 401)
         self.assertEqual(self.pedir("/api/config", Host="site.exemplo")[0], 403)
+
+    def test_a_pagina_abre_sem_chave_e_nao_tem_nada_do_usuario(self):
+        config.salvar(telas(botao(comando=SEGREDO)), None)
+        for caminho in programa.PAGINA:
+            with self.subTest(caminho):
+                codigo, dados = self.pedir(caminho, X_Token="")
+                self.assertEqual(codigo, 200)
+                for segredo in (SEGREDO, programa.CHAVE):
+                    self.assertNotIn(segredo, str(dados))
+                self.assertEqual(self.pedir(caminho, Host="site.exemplo")[0], 403)
+        for caminho in ("/editor.py", "/../codigo/config.py", "/.chave-programa", "/icone/" + "0" * 16 + ".png"):
+            self.assertEqual(self.pedir(caminho, X_Token="")[0], 401)
+
+    def test_o_endereco_de_entrada_vale_uma_vez(self):
+        entrar = lambda c: self.pedir("/api/entrar", {"codigo": c}, X_Token="")
+        codigo = programa.endereco().split("#")[1]
+        self.assertNotIn(programa.CHAVE, codigo)
+        self.assertEqual(entrar(codigo), (200, {"chave": programa.CHAVE}))
+        self.assertEqual(entrar(codigo)[0], 401)
+        for ruim in ("", "x", None, 5, []):
+            self.assertEqual(entrar(ruim)[0], 401)
+        self.assertEqual(self.pedir("/api/entrar", {}, X_Token="")[0], 401, "só quem tem a chave cria endereços")
+        velho = programa.endereco().split("#")[1]
+        with mock.patch.object(programa.time, "monotonic", return_value=time.monotonic() + programa.VALE + 1):
+            self.assertEqual(entrar(velho)[0], 401)
+
+    def test_icones(self):
+        png = para_png(bytes((0, 0, 255, 255)) * 4, 2, 2)
+        nome = self.pedir("/api/icone", {"png": base64.b64encode(png).decode()})[1]["icone"][4:]
+        self.assertEqual(self.pedir(f"/icone/{nome}"), (200, png))
+        for ruim in ("", "!!", base64.b64encode(b"<svg/>").decode()):
+            self.assertEqual(self.pedir("/api/icone", {"png": ruim})[0], 400)
+        self.assertEqual(self.pedir("/icone/../../.token")[0], 404)
+        self.assertEqual(self.pedir("/icone/" + "0" * 16 + ".png")[0], 500)
+
+    def test_ligar_com_o_pc(self):
+        with mock.patch.object(programa.sessao, "mudar_inicio") as mudar, \
+                mock.patch.object(programa.sessao, "inicio_ligado", return_value=True):
+            self.assertEqual(self.pedir("/api/inicio", {"ligar": True}), (200, {"ligado": True}))
+            mudar.assert_called_once_with(True)
+            mudar.side_effect = OSError("não deu")
+            self.assertGreaterEqual(self.pedir("/api/inicio", {"ligar": False})[0], 400)
+
+    def test_escolher_arquivo(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            pasta = Path(pasta).resolve()
+            (pasta / "Vídeos & fotos").mkdir()
+            (pasta / "a.txt").touch()
+            (pasta / ".oculto").touch()
+            d = self.pedir("/api/pasta?caminho=" + quote(str(pasta)))[1]
+            self.assertEqual([[i["nome"] for i in d[k]] for k in ("pastas", "arquivos")], [["Vídeos & fotos"], ["a.txt"]])
+            self.assertEqual((d["caminho"], d["acima"]), (str(pasta), str(pasta.parent)))
+            # De um arquivo, ou do que não existe, mostra a pasta mais próxima.
+            for perto in ("a.txt", "nada/aqui"):
+                self.assertEqual(self.pedir("/api/pasta?caminho=" + quote(str(pasta / perto)))[1]["caminho"], str(pasta))
 
     def test_salvar(self):
         versao = self.pedir("/api/config")[1]["versao"]

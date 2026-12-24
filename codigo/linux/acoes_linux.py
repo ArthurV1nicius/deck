@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 import som_linux as som
-from acoes_comum import (NOME_TECLA, TECLAS, criar_apertar, escolha, obs, pasta_perfil, perfis_brave)
+from acoes_comum import TECLAS, criar_apertar, escolha, obs, pasta_perfil, perfis_brave
 from comum import consultar
 from config import Erro
 from obs_ws import ErroOBS
@@ -323,11 +323,6 @@ def montar(b):
     except KeyError as e:
         raise Erro(f"Valor desconhecido: {e}")
     raise Erro("Este botão não tem ação")
-
-
-def tecla_do_codigo(codigo):
-    """Nome da tecla pelo código que a janela recebe."""
-    return NOME_TECLA.get(codigo - 8)  # o Linux soma 8 ao código da tecla
 
 
 def eh_obs(app):

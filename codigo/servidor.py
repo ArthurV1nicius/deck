@@ -1,6 +1,4 @@
-"""Servidor que o celular acessa e ponto de partida do Deck. Usa só a biblioteca padrão;
-a janela do programa (editor/janela_qt.py) usa o PySide6.
-"""
+"""Servidor que o celular acessa e ponto de partida do Deck. Usa só a biblioteca padrão."""
 import functools
 import hashlib
 import hmac
@@ -176,7 +174,7 @@ class Celular(BaseHTTPRequestHandler):
                 nome = unquote(self.path[11:])
                 cidade = next((b["cidade"] for p in config.ler_config()["paginas"] for b in p["botoes"]
                                if b.get("painel") == "clima" and b.get("cidade", {}).get("nome") == nome), None)
-                self.responder(200, clima.ler(cidade) if cidade else {"erro": "Escolha a cidade no programa do Deck"})
+                self.responder(200, clima.ler(cidade) if cidade else {"erro": "Escolha a cidade no editor do Deck"})
             elif self.path == "/api/foco":
                 dados, versao = config.ler_com_versao()
                 vez = foco.vez
@@ -259,10 +257,13 @@ class CelularSeguro(Celular):
 def main():
     global TOKEN, HTTPS
     if "--encerrar" in sys.argv[1:]:
-        return programa.encerrar_tudo()
+        return programa.desligar_deck()
     config.preparar()
-    if "--programa" in sys.argv[1:] or "--bandeja" in sys.argv[1:]:
-        return programa.abrir("--programa" in sys.argv[1:])
+    if "--programa" in sys.argv[1:]:
+        return programa.abrir()
+    # --bandeja: como as versões com ícone ao lado do relógio se registravam no Windows.
+    if "--iniciar" in sys.argv[1:] or "--bandeja" in sys.argv[1:]:
+        return programa.ligar_se_parado()
     TOKEN = config.segredo(".token", antigo=RAIZ / ".token")
     so_usb = "--usb" in sys.argv[1:]
     # Com --usb o servidor só escuta no próprio PC: nada fica exposto na rede.

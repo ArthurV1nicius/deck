@@ -32,7 +32,6 @@ TECLAS.update({"menos": 12, "igual": 13, "abrecolchete": 26, "fechacolchete": 27
                "numvezes": 55, "nummenos": 74, "nummais": 78, "numponto": 83,
                "numenter": 96, "numdividir": 98})
 TECLAS.update({f"num{n}": c for n, c in enumerate((82, 79, 80, 81, 75, 76, 77, 71, 72, 73))})
-NOME_TECLA = {codigo: nome for nome, codigo in TECLAS.items()}
 OBS_ACOES = ("live", "gravar", "mic", "som", "camera", "cenas")
 # Todo botão tem exatamente uma destas chaves, que diz o que ele faz.
 ACOES = ("app", "navegador", "abrir", "comando", "teclas", "midia", "volume", "janela",

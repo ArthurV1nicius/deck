@@ -1,0 +1,200 @@
+"""A lógica do editor, que roda no navegador: ações oferecidas, encaixe das peças, telas e Desfazer. Precisa do Node.js."""
+import json
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+import apoio
+import config
+import grade
+import programa
+from acoes_comum import ACOES, TECLAS, validar_acao, validar_passos
+
+NODE = shutil.which("node")
+
+
+def ler(arq):
+    return json.loads((config.RECURSOS / arq).read_text(encoding="utf-8"))["paginas"]
+
+
+def rodar(codigo, bloquear=config.BLOQUEAR, windows=config.WINDOWS, **dados):
+    """Roda codigo com o editor carregado e devolve o que ele devolver."""
+    dados |= {"pc": {"windows": windows, "bloquear": bloquear, "teclas": list(TECLAS)},
+              "regras": {**grade.PAINEIS, "cenas": grade.CENAS}}
+    r = subprocess.run([NODE, str(Path(__file__).with_name("carregar_editor.js"))], text=True, capture_output=True,
+                       input=json.dumps({"codigo": codigo, "dados": dados}), encoding="utf-8", timeout=60)
+    if r.returncode:
+        raise AssertionError(r.stderr[-3000:])
+    return json.loads(r.stdout)
+
+
+ABRIR = "const d = new Documento(); d.abrir(structuredClone(dados.c), 'v1');"
+
+
+@unittest.skipUnless(NODE, "falta o Node.js")
+class Catalogo(unittest.TestCase):
+    def test_toda_opcao_oferecida_e_valida(self):
+        d = rodar("return {soltas: Object.values(LISTAS).flat(), passos: Object.values(EM_SEQUENCIA).flat(), ACOES}")
+        for o in d["soltas"]:
+            with self.subTest(o["nome"]):
+                validar_acao(o["acao"])
+        for o in d["passos"]:
+            with self.subTest(o["nome"], sequencia=True):
+                validar_passos([o["acao"]])
+        self.assertEqual(d["ACOES"], list(ACOES))
+
+    def test_todo_painel_tem_nome_e_todo_icone_existe(self):
+        paineis, listas, existem = rodar(
+            "return [Object.keys(PAINEIS), Object.values(LISTAS).flat().map(o => o.icone), Object.keys({...I, ...L})]")
+        self.assertEqual(set(paineis), set(grade.PAINEIS))
+        paginas = ler("botoes-padrao.json") + ler("modelos.json")
+        usados = set(listas) | {b["icone"] for p in paginas for b in p["botoes"] if "icone" in b}
+        self.assertEqual(usados - set(existem), set())
+
+    def test_bloquear_usa_o_comando_do_sistema(self):
+        for comando in ("loginctl lock-session", "rundll32.exe user32.dll,LockWorkStation"):
+            achados = rodar("return [LISTAS, EM_SEQUENCIA].map(l => l.janela.find(o => 'comando' in o.acao).acao.comando)",
+                            bloquear=comando)
+            self.assertEqual(achados, [comando, comando])
+
+    def test_teclas_do_navegador(self):
+        codigos = {"KeyA": "a", "Digit7": "7", "Numpad7": "num7", "F13": "f13", "Escape": "esc", "ControlRight": "ctrl",
+                   "IntlBackslash": "intl2", "NumpadEnter": "numenter", "AudioVolumeUp": None, "AltRight": None}
+        d = rodar("return {achadas: dados.codigos.map(teclaDoCodigo), todas: Object.values(DO_NAVEGADOR)}",
+                  codigos=list(codigos))
+        self.assertEqual(d["achadas"], list(codigos.values()))
+        letras_numeros_e_f = {t for t in TECLAS if re.fullmatch(r"[a-z0-9]|num\d|f\d+", t)}
+        self.assertEqual(set(d["todas"]) | letras_numeros_e_f, set(TECLAS), "toda tecla do Deck pode ser gravada")
+
+    def test_nomes_automaticos(self):
+        casos = (({"navegador": "https://www.youtube.com"}, "YouTube"), ({"teclas": "ctrl+c"}, "Ctrl + C"),
+                 ({"abrir": "~/Documentos/"}, "Documentos"), ({"abrir": "C:\\Fotos\\praia.png"}, "praia.png"),
+                 ({"app": "vscode"}, "VS Code"), ({"navegador": ""}, "Navegador"), ({"navegador": "http://["}, ""))
+        nomes = rodar("const c = new Catalogo(); return dados.botoes.map(b => c.sugestao(b).nome)",
+                      botoes=[b for b, _ in casos])
+        self.assertEqual(nomes, [n for _, n in casos])
+
+    def test_todo_botao_padrao_tem_descricao(self):
+        botoes = [b for p in ler("botoes-padrao.json") + ler("modelos.json") for b in p["botoes"]]
+        for b, (texto, icone) in zip(botoes, rodar(
+                "const c = new Catalogo(); return dados.botoes.map(b => c.descrever(b))", botoes=botoes)):
+            with self.subTest(b):
+                self.assertTrue(texto and icone)
+
+
+@unittest.skipUnless(NODE, "falta o Node.js")
+class Pecas(unittest.TestCase):
+    def test_soltar_sobre_outro_botao_troca_os_dois(self):
+        lista = rodar("const [a, b] = dados.b; return encaixar([a, b], a, {...a, x: 4, y: 2}).map(o => [o.x, o.y])",
+                      b=[apoio.botao(0, 0), apoio.botao(4, 2)])
+        self.assertEqual(lista, [[4, 2], [0, 0]])
+
+    def test_tela_cheia(self):
+        cheia = apoio.telas(*(apoio.botao(x, y) for y in (0, 2, 4) for x in range(0, 10, 2)))
+        erro, sujo = rodar(ABRIR + "let e = ''; try { d.porNova({app: 'x'}, {x: 0, y: 0}) } catch (x) { e = x.message }"
+                           "return [e, d.sujo]", c=cheia)
+        self.assertIn("cheia", erro)
+        self.assertFalse(sujo)
+
+    def test_painel_novo_diminui_para_caber(self):
+        botoes = rodar(ABRIR + "d.porNova({painel: 'volumes'}, {x: 4, y: 0}); return d.pagina.botoes",
+                       c=apoio.telas(apoio.botao(0, 0), apoio.botao(6, 4)))
+        self.assertEqual(len(botoes), 3)
+        grade.conferir(botoes)
+
+    def test_mudancas_ao_acaso_nunca_quebram_a_tela(self):
+        """O servidor confere cada tela que o editor produz, com as regras dele."""
+        r = rodar("""
+            let s = 3;
+            const sorte = n => { s = (s * 48271) % 2147483647; return s % n };
+            const telas = new Map(), problemas = [];
+            const total = c => c.paginas.reduce((n, p) => n + p.botoes.length, 0);
+            for (let vez = 0; vez < 25; vez++) {
+              const d = new Documento();
+              d.abrir(structuredClone(dados.c), 'v1');
+              let feitas = 0;
+              for (let n = 0; n < 60; n++) {
+                d.selecionar(sorte(d.cfg.paginas.length));
+                const {botoes} = d.pagina, antes = structuredClone(d.cfg);
+                const x = sorte(10), y = sorte(6), caso = sorte(4), i = botoes.length && sorte(botoes.length);
+                let esperado = total(antes);
+                try {
+                  if (caso === 0) {
+                    const nomes = Object.keys(PAINEIS);
+                    d.porNova(sorte(2) ? {app: 'x'} : {painel: nomes[sorte(nomes.length)]}, {x: x - x % 2, y: y - y % 2});
+                    esperado++;
+                  } else if (botoes.length) {
+                    const b = botoes[i], n = passoDe(b);
+                    if (caso === 1) d.trocar(i, {...b, x: x - x % n, y: y - y % n});
+                    else if (caso === 2) d.levar(i, sorte(d.cfg.paginas.length));
+                    else { d.sel = i; d.remover(); esperado-- }
+                  }
+                } catch (e) {
+                  if (!(e instanceof Erro)) throw e;
+                  if (!igual(d.cfg, antes)) problemas.push('uma mudança recusada deixou rastro');
+                  continue;
+                }
+                feitas += !igual(d.cfg, antes);
+                if (total(d.cfg) !== esperado) problemas.push('sumiu ou sobrou uma peça');
+                for (const p of d.cfg.paginas) telas.set(JSON.stringify(p.botoes), p.botoes);
+              }
+              if (d.historico.length !== feitas) problemas.push('histórico errado');
+              while (d.historico.length) d.desfazer();
+              if (!igual(d.cfg, dados.c)) problemas.push('Desfazer não voltou ao início');
+            }
+            return {problemas, telas: [...telas.values()]}""", c={"paginas": ler("modelos.json")})
+        self.assertEqual(r["problemas"], [])
+        self.assertGreater(len(r["telas"]), 500)
+        for botoes in r["telas"]:
+            grade.conferir(botoes)
+
+
+@unittest.skipUnless(NODE, "falta o Node.js")
+class Mudancas(unittest.TestCase):
+    def test_escrever_num_campo_desfaz_de_uma_vez(self):
+        nome, sujo = rodar(ABRIR + "for (const n of ['J', 'Jo', 'Jogos']) d.renomearTela(n); d.desfazer();"
+                           "return [d.pagina.nome, d.sujo]", c=apoio.telas(apoio.botao()))
+        self.assertEqual((nome, sujo), ("Principal", False))
+
+    def test_salvar_comeca_outro_passo(self):
+        r = rodar(ABRIR + "d.renomearTela('A'); d.marcarSalvo('v2'); d.renomearTela('AB'); const antes = d.sujo;"
+                  "d.desfazer(); return [antes, d.pagina.nome, d.sujo]", c=apoio.telas())
+        self.assertEqual(r, [True, "A", False])
+
+    def test_mudar_enquanto_salva_continua_por_salvar(self):
+        r = rodar(ABRIR + "d.renomearTela('A'); const enviado = structuredClone(d.cfg); d.renomearTela('AB');"
+                  "d.marcarSalvo('v2', enviado); return d.sujo", c=apoio.telas())
+        self.assertTrue(r)
+
+    def test_apagar_tela_tira_o_que_a_abria(self):
+        c = {"paginas": [
+            {"nome": "A", "botoes": [apoio.botao(0, tela="f1"), apoio.botao(2, passos=[{"tela": "f1"}]),
+                                     apoio.botao(4, passos=[{"app": "x"}, {"tela": "f1"}])]},
+            {"nome": "F", "id": "f1", "pasta": True, "botoes": []}]}
+        abrem, passos, voltou = rodar(ABRIR + "d.selecionar(1); const n = d.abrem('f1'); d.apagarTela();"
+                                      "const p = d.pagina.botoes.map(b => b.passos); d.desfazer(); return [n, p, d.cfg]", c=c)
+        self.assertEqual((abrem, passos, voltou), (3, [[{"app": "x"}]], c))
+
+    def test_trocar_a_acao_respeita_o_que_foi_escolhido(self):
+        r = rodar(ABRIR + """return [
+            d.comAcao({x: 0, y: 0}, {midia: 'tocar'}),
+            d.comAcao({nome: 'Play', icone: 'tocar', cor: VERDE, midia: 'tocar'}, {midia: 'proxima'}),
+            d.comAcao({nome: 'Meu', icone: '🎮', cor: '#123456', midia: 'tocar', segurar: true}, {midia: 'proxima'})]""",
+                  c=apoio.telas())
+        self.assertEqual(r, [
+            {"x": 0, "y": 0, "nome": "Play", "icone": "tocar", "cor": "#1c7a35", "midia": "tocar"},
+            {"nome": "Próxima", "icone": "proxima", "cor": "#5145cd", "midia": "proxima"},
+            {"nome": "Meu", "icone": "🎮", "cor": "#123456", "midia": "proxima"}])
+
+    def test_todos_os_modelos_viram_telas_validas(self):
+        c = rodar(ABRIR + "for (const m of [...dados.m, ...dados.m]) d.novaTela(m); return d.cfg", c=apoio.telas(),
+                  m=ler("modelos.json"))
+        programa.validar(c)
+        nomes = [p["nome"] for p in c["paginas"]]
+        self.assertEqual(len(nomes), len(set(nomes)))
+
+
+if __name__ == "__main__":
+    unittest.main()

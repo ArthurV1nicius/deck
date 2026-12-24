@@ -23,15 +23,6 @@ servico="$config/systemd/user/deck.service"
 echo "Fechando o Deck..."
 systemctl --user disable --now deck.service 2>/dev/null || true
 python3 "$pasta/deck.py" --encerrar 2>/dev/null || true
-aberta() { ps -u "$(id -u)" -o args= | grep -F "$pasta/deck.py" | grep -q -e --programa -e --bandeja; }
-espera=0
-while aberta; do
-  if [ "$espera" -ge 40 ]; then
-    echo "A janela do Deck ainda está aberta. Salve ou descarte as mudanças, feche-a e rode de novo." >&2; exit 1
-  fi
-  espera=$((espera + 1)); sleep 0.5
-done
-
 rm -f "$servico" "$config/autostart/deck-bandeja.desktop" \
   "${XDG_DATA_HOME:-$HOME/.local/share}/applications/deck-programa.desktop"
 systemctl --user daemon-reload 2>/dev/null || true

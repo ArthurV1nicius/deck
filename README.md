@@ -8,17 +8,12 @@ O celular só precisa de um navegador; não há aplicativo para instalar nele.
 - **Várias ações** em um botão só, em ordem e com esperas.
 - **Painéis** com player do Spotify, situação da live, volume por programa, saída de som, uso do PC, relógio e clima.
 - **Troca de tela sozinha** conforme o programa em uso no PC (no KDE, no Hyprland e no Windows).
-- **Editor** no PC para montar as telas arrastando as peças.
+- **Editor** em uma aba do navegador do PC, para montar as telas arrastando as peças.
 
 ## Instalar no Linux
 
-Precisa do Python 3.10 ou mais novo. No Arch e derivados:
-
-```bash
-sudo pacman -S --needed pyside6 qt6-svg openssl
-```
-
-Depois, na pasta do Deck e sem `sudo`:
+Precisa do Python 3.10 ou mais novo e de um navegador. Não há pacote do Python para instalar. Na pasta do Deck e sem
+`sudo`:
 
 ```bash
 sh instalar.sh
@@ -26,6 +21,10 @@ sh instalar.sh
 
 Isso liga o Deck junto com a sessão gráfica e o põe no menu de aplicativos. Para usar só o cabo, sem abrir nada na
 rede, rode `sh instalar.sh --usb`. O serviço guarda o caminho desta pasta: se mudá-la de lugar, instale de novo.
+
+Para atualizar, copie os arquivos novos por cima desta pasta e rode o `instalar.sh` outra vez. Ele tira o que sobrou da
+versão anterior, e os seus botões continuam como estão. Até a versão anterior o editor era uma janela em Qt, com um
+ícone ao lado do relógio; os dois não existem mais, e o Deck não precisa mais do `pyside6` nem do `qt6-svg`.
 
 Cada recurso usa um programa do sistema. Instale só os que quiser; a aba **Conexão** mostra o que falta.
 
@@ -44,7 +43,7 @@ As mensagens do Deck citam o `pacman`. Em outras distribuições, use o gerencia
 ## Windows
 
 O código foi escrito para o Windows 10 e 11 e para vir em um instalador, que **não está nesta pasta**. Ele traz o
-Python e os pacotes que o Deck usa: `PySide6`, `comtypes`, `pycaw`, `psutil`, `segno`, `cryptography` e os módulos de
+Python e os pacotes que o Deck usa: `comtypes`, `pycaw`, `psutil`, `segno`, `cryptography` e os módulos de
 mídia do `winrt`.
 
 ## Conectar o celular
@@ -63,12 +62,16 @@ Para usar os botões do OBS, ative o servidor WebSocket nas configurações dele
 ```text
 deck.py              servidor para o celular, pelo cabo e pelo Wi-Fi
 deck.py --usb        servidor só pelo cabo
-deck.py --programa   abre a janela de configuração
-deck.py --bandeja    só o ícone ao lado do relógio
-deck.py --encerrar   fecha a janela, o ícone e o servidor
+deck.py --programa   abre o editor no navegador, ligando o servidor se ele estiver parado
+deck.py --iniciar    só liga o servidor, se ele estiver parado
+deck.py --encerrar   desliga o servidor
 ```
 
-As mudanças feitas na janela só chegam ao celular depois de **Salvar**.
+No dia a dia, abra o **Deck** pelo menu de aplicativos: ele abre o editor no navegador padrão. As mudanças só chegam ao
+celular depois de **Salvar** (Ctrl + S).
+
+Fechar a aba não desliga nada, e o celular continua funcionando. Para desligar, ou para escolher se o Deck liga junto
+com o PC, use a aba **Conexão**.
 
 ## Onde ficam os seus dados
 
@@ -80,7 +83,7 @@ Em `~/.config/deck` no Linux e em `%APPDATA%\deck` no Windows.
 | `botoes.anterior.json` | Como estava antes do último salvamento |
 | `icones/` | Imagens escolhidas para os botões |
 | `.token` | Chave do celular, que vai no link e no código QR |
-| `.chave-programa` | Chave da janela de configuração |
+| `.chave-programa` | Chave do editor |
 | `certificado/` | Certificado do https, criado neste PC |
 
 ## Segurança
@@ -88,7 +91,9 @@ Em `~/.config/deck` no Linux e em `%APPDATA%\deck` no Windows.
 - Quem tem o link ou o código QR pode acionar os seus botões. **Não compartilhe nenhum dos dois.** Para trocar a chave,
   apague `.token`, reinicie o Deck e leia o código de novo.
 - O celular aciona botões que já existem, mas não cria nem edita, e não recebe os comandos deles.
-- Só a janela de configuração edita. Ela usa outra porta, que só atende o próprio PC, e outra chave.
+- Só o editor edita. Ele usa outra porta, que só atende o próprio PC, e outra chave.
+- O endereço do editor sozinho não abre os seus botões. Ao abrir pelo menu, o Deck cria um código que vale uma vez e por
+  um minuto; por isso, um favorito não funciona. Recarregar a aba funciona.
 - Pelo Wi-Fi a conexão é em https. Sem `openssl` (ou o pacote `cryptography`) ela cai para http, sem criptografia.
 - O Deck só usa a internet para a previsão do tempo (Open-Meteo), a capa do Spotify e, no Windows, para baixar o `adb`
   quando você pede.
@@ -102,9 +107,10 @@ Em `~/.config/deck` no Linux e em `%APPDATA%\deck` no Windows.
 | O celular não abre a página pelo Wi-Fi | Confira se estão na mesma rede e libere a porta 8765 no firewall |
 | Os atalhos de teclado não funcionam | Na aba Conexão, clique em Ligar serviço |
 | Faltam os watts do processador no Linux | `sh codigo/linux/liberar-watts.sh` (`--desfazer` volta ao normal) |
+| O editor diz para abrir o Deck pelo menu | O código de entrada venceu ou já foi usado. Abra de novo pelo menu |
 | `Sem perfil "…" no Brave` | Escolha outro perfil na aba Conexão e salve |
 
-As portas são 8765 (celular) e 8766 (janela). Para mudar, defina `DECK_PORTA` e `DECK_PORTA_PROGRAMA`.
+As portas são 8765 (celular) e 8766 (editor). Para mudar, defina `DECK_PORTA` e `DECK_PORTA_PROGRAMA`.
 
 ## Desinstalar
 
@@ -120,7 +126,7 @@ Ele pergunta antes de apagar os seus botões. Com `--tudo`, apaga sem perguntar.
 deck.py               só abre o programa
 codigo/               o que vale para os dois sistemas
   servidor.py         servidor do celular e ponto de partida
-  programa.py         servidor da janela e conferência do que é salvo
+  programa.py         servidor do editor e conferência do que é salvo
   config.py           botões e chaves na pasta do usuário
   grade.py            posição e tamanho das peças (10 colunas por 6 linhas)
   acoes_comum.py      ações que existem e as regras de cada uma
@@ -129,12 +135,17 @@ codigo/               o que vale para os dois sistemas
   plataforma.py       escolhe entre os módulos do Linux e os do Windows
 codigo/linux/         o que fala com o Linux
 codigo/windows/       o mesmo, para o Windows
-codigo/editor/        a janela, em Qt; documento.py e catalogo.py não dependem dele
 recursos/             página do celular, ícones, botões padrão e modelos de tela
+recursos/editor/      a página do editor
+  catalogo.js         ações oferecidas, nomes e ícones
+  documento.js        telas, encaixe das peças e Desfazer
+  desenho.js          desenho das peças
+  dialogos.js         escolha de ação, ícone, programa e arquivo
+  editor.js           o resto da página
 testes/
 ```
 
-O servidor usa só a biblioteca padrão do Python. O PySide6 é usado apenas pela janela.
+O Deck usa só a biblioteca padrão do Python, e as páginas não usam nenhuma biblioteca de JavaScript.
 
 ### Testes
 
@@ -142,7 +153,8 @@ O servidor usa só a biblioteca padrão do Python. O PySide6 é usado apenas pel
 python3 -m unittest discover -s testes
 ```
 
-Não é preciso instalar nada. Sem o PySide6, os testes da janela são pulados. Os testes usam uma pasta temporária e
-portas livres, então não mexem nos seus botões nem em um Deck aberto.
+Não é preciso instalar nada, mas os testes do editor são pulados sem o Node.js, e o que usa o editor em um navegador de
+verdade também precisa do Playwright (`npm install -g playwright`, com o `NODE_PATH` apontando para a pasta global). Os
+testes usam uma pasta temporária e portas livres, então não mexem nos seus botões nem em um Deck aberto.
 
 Eles não cobrem a página do celular no navegador, o cabo USB nem os módulos do Windows.

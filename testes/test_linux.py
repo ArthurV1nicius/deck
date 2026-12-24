@@ -1,6 +1,10 @@
 """Leitura das respostas dos programas do Linux, sem precisar deles instalados."""
 import json
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import apoio
@@ -22,6 +26,35 @@ class Player(unittest.TestCase):
         e = Escolha()
         e.apertou("tocar", e.atual({"spotify": True, "vlc": False}))
         self.assertEqual(e.atual({"spotify": False, "vlc": True})[:2], ("vlc", True))
+
+
+@unittest.skipIf(apoio.WINDOWS, "só no Linux")
+class Sessao(unittest.TestCase):
+    def rodar(self, *ligados, funcao, args=()):
+        import sessao_linux
+        chamadas = []
+
+        def run(comando, **_):
+            chamadas.append(comando[2:])
+            return mock.Mock(returncode=0 if comando[2] in ligados else 1)
+        with mock.patch.object(sessao_linux.subprocess, "run", run):
+            return getattr(sessao_linux, funcao)(*args), chamadas
+
+    def test_ligar_com_o_pc(self):
+        self.assertIsNone(self.rodar(funcao="inicio_ligado")[0], "sem instalar, não há o que mostrar")
+        self.assertFalse(self.rodar("cat", funcao="inicio_ligado")[0])
+        self.assertTrue(self.rodar("cat", "is-enabled", funcao="inicio_ligado")[0])
+        for ligar, comando in ((True, "enable"), (False, "disable")):
+            self.assertEqual(self.rodar(comando, funcao="mudar_inicio", args=(ligar,))[1], [[comando, "deck.service"]])
+        with self.assertRaises(OSError):
+            self.rodar(funcao="mudar_inicio", args=(True,))
+
+    def test_encerrar_sem_nunca_ter_usado(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            r = subprocess.run([sys.executable, str(apoio.RAIZ / "deck.py"), "--encerrar"], capture_output=True, text=True,
+                               env=apoio.ambiente(pasta), timeout=30)
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+            self.assertFalse((Path(pasta) / "dados").exists(), "não cria a pasta de dados só para desligar")
 
 
 @unittest.skipIf(apoio.WINDOWS, "só no Linux")

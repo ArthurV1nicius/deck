@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>Deck</title>
+<link rel="icon" href="/deck.svg"><link rel="stylesheet" href="/estilo.css">
+</head><body>
+<div id="entrada"><p role="status">Abrindo o Deck…</p></div>
+<div id="programa" hidden>
+  <header>
+    <nav role="tablist" aria-label="Partes do Deck">
+      <button role="tab" id="aba-botoes" aria-controls="botoes" aria-selected="true">Botões</button>
+      <button role="tab" id="aba-conexao" aria-controls="conexao" aria-selected="false">Conexão</button>
+    </nav>
+    <p id="estado" role="status"></p>
+    <button id="desfazer" disabled>Desfazer</button>
+    <button id="salvar" class="forte" disabled>Salvo</button>
+  </header>
+  <main id="botoes" role="tabpanel" aria-labelledby="aba-botoes">
+    <section id="lado-telas" aria-label="Telas">
+      <h2>Telas</h2>
+      <div id="telas"></div>
+      <button id="nova-tela">Nova tela</button>
+    </section>
+    <section id="mesa" aria-label="Tela do celular">
+      <div id="celular"></div>
+      <p class="nota">Clique em uma peça para editar ou arraste para mudar de lugar. Nos painéis, puxe o canto para
+        mudar o tamanho. Para levar a outra tela, arraste até o nome dela.</p>
+    </section>
+    <section id="opcoes" aria-label="Opções"></section>
+  </main>
+  <main id="conexao" role="tabpanel" aria-labelledby="aba-conexao" hidden></main>
+</div>
+<div id="aviso" role="status" hidden></div>
+<script src="/icones.js"></script>
+<script src="/catalogo.js"></script>
+<script src="/documento.js"></script>
+<script src="/desenho.js"></script>
+<script src="/dialogos.js"></script>
+<script src="/editor.js"></script>
+</body></html>

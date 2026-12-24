@@ -3,9 +3,9 @@
 
 deck.py              celular pelo cabo USB e pelo Wi-Fi
 deck.py --usb        só pelo cabo
-deck.py --programa   abre a janela de configuração
-deck.py --bandeja    só o ícone ao lado do relógio
-deck.py --encerrar   fecha a janela, o ícone e o servidor
+deck.py --programa   abre o editor dos botões no navegador
+deck.py --iniciar    liga o servidor em segundo plano, se estiver parado
+deck.py --encerrar   desliga o servidor
 """
 import sys
 from pathlib import Path
@@ -13,7 +13,7 @@ from pathlib import Path
 CODIGO = Path(__file__).resolve().parent / "codigo"
 sistema = "windows" if sys.platform == "win32" else "linux"
 # No lugar da pasta principal: arquivos soltos de uma versão antiga não são usados por engano.
-sys.path[:1] = [str(CODIGO), str(CODIGO / "editor"), str(CODIGO / sistema)]
+sys.path[:1] = [str(CODIGO), str(CODIGO / sistema)]
 
 import servidor  # noqa: E402 - precisa das pastas acima
 
