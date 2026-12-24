@@ -70,6 +70,9 @@ deck.py --encerrar   desliga o servidor
 No dia a dia, abra o **Deck** pelo menu de aplicativos: ele abre o editor no navegador padrão. As mudanças só chegam ao
 celular depois de **Salvar** (Ctrl + S).
 
+Para não montar tudo do zero, use **Duplicar** em um botão (Ctrl + D) ou em uma tela inteira. **Copiar** (Ctrl + C) leva
+uma peça para outra tela, com Ctrl + V ou o botão **Colar**.
+
 Fechar a aba não desliga nada, e o celular continua funcionando. Para desligar, ou para escolher se o Deck liga junto
 com o PC, use a aba **Conexão**.
 

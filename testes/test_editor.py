@@ -91,6 +91,28 @@ class Pecas(unittest.TestCase):
                       b=[apoio.botao(0, 0), apoio.botao(4, 2)])
         self.assertEqual(lista, [[4, 2], [0, 0]])
 
+    def test_copia_vai_para_o_lugar_livre_mais_perto(self):
+        r = rodar(ABRIR + "d.colar(d.pagina.botoes[0]); d.selecionar(1); d.colar(d.cfg.paginas[0].botoes[0]);"
+                  "const c = structuredClone(d.cfg); d.desfazer(); d.desfazer(); return [c, d.sujo]",
+                  c={"paginas": [{"nome": "A", "botoes": [apoio.botao(4, 2, passos=[{"app": "x"}]), apoio.botao(0, 0)]},
+                                 {"nome": "B", "botoes": [apoio.botao(0, 0)]}]})
+        lugar = lambda b: (b["x"], b["y"])
+        a, b = (p["botoes"] for p in r[0]["paginas"])
+        self.assertEqual(abs(a[2]["x"] - 4) + abs(a[2]["y"] - 2), 2, "ao lado da original")
+        self.assertEqual({**a[2], "x": 4, "y": 2}, a[0])
+        self.assertEqual(lugar(b[1]), (4, 2), "em outra tela, no mesmo lugar")
+        self.assertFalse(r[1])
+
+    def test_copia_recusada(self):
+        tentar = "const e = []; for (const b of dados.b) try { d.colar(b); e.push('') } catch (x) { e.push(x.message) }"
+        r = rodar(ABRIR + tentar + "return [e, d.sujo]", c=apoio.telas({"painel": "cpu", "x": 0, "y": 0, "w": 5, "h": 3}),
+                  b=[{"painel": "cpu", "x": 0, "y": 0, "w": 5, "h": 3}, apoio.botao(0, tela="sumiu"),
+                     apoio.botao(0, passos=[{"tela": "sumiu"}])])
+        self.assertIn("já está na tela", r[0][0])
+        self.assertIn("não existe mais", r[0][1])
+        self.assertEqual(r[0][1], r[0][2])
+        self.assertFalse(r[1])
+
     def test_tela_cheia(self):
         cheia = apoio.telas(*(apoio.botao(x, y) for y in (0, 2, 4) for x in range(0, 10, 2)))
         erro, sujo = rodar(ABRIR + "let e = ''; try { d.porNova({app: 'x'}, {x: 0, y: 0}) } catch (x) { e = x.message }"
@@ -167,6 +189,16 @@ class Mudancas(unittest.TestCase):
         r = rodar(ABRIR + "d.renomearTela('A'); const enviado = structuredClone(d.cfg); d.renomearTela('AB');"
                   "d.marcarSalvo('v2', enviado); return d.sujo", c=apoio.telas())
         self.assertTrue(r)
+
+    def test_duplicar_tela(self):
+        longo = "🎮" * 40
+        c = {"paginas": [{"nome": "Cena 1", "id": "f1", "pasta": True, "programas": ["obs"], "botoes": [apoio.botao(0)]},
+                         {"nome": longo, "botoes": [apoio.botao(0, tela="f1")]}]}
+        c = rodar(ABRIR + "d.duplicarTela(); d.selecionar(2); d.duplicarTela(); d.duplicarTela(); return d.cfg", c=c)
+        self.assertEqual([p["nome"] for p in c["paginas"]],
+                         ["Cena 1", "Cena 2", longo, "🎮" * 36 + " 2", "🎮" * 36 + " 3"])
+        self.assertEqual(c["paginas"][1], {"nome": "Cena 2", "pasta": True, "botoes": c["paginas"][0]["botoes"]})
+        programa.validar(c)
 
     def test_apagar_tela_tira_o_que_a_abria(self):
         c = {"paginas": [

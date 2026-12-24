@@ -96,7 +96,7 @@ header>button{min-width:92px}
 .programa button{border:0;background:none;font-size:20px;line-height:1;padding:0 10px}
 .passos{display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid var(--traco);border-radius:8px;background:var(--campo)}
 .passos .item span{white-space:normal}
-.fim{display:flex;gap:8px;margin-top:auto;padding-top:8px}.fim button{flex:1}
+.fim{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:8px}.fim button{flex:1 1 40%}
 .gravador{display:flex;flex-direction:column;gap:8px}
 .gravar{min-height:48px;font-weight:600}
 .mods button{flex:1;padding:5px 4px}

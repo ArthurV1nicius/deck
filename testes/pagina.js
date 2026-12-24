@@ -105,6 +105,40 @@ const ler = () => JSON.parse(fs.readFileSync(arquivo, 'utf8'));
     assert.equal(await pecas(), 14);
   });
 
+  await etapa('duplicar e copiar', async () => {
+    await campo('nome').count() || await peca(0).click();
+    const nome = await campo('nome').inputValue(), antes = await pecas();
+    await campo('duplicar').click();
+    await espera(pecas, antes + 1);
+    assert.equal(await campo('nome').inputValue(), nome);
+    await p.keyboard.press('Control+z');
+    await espera(pecas, antes);
+    await peca(0).click();
+    await p.keyboard.press('Control+c');
+    await aviso('copiado');
+    await p.locator('[data-tela="2"]').click();
+    const la = await pecas();
+    await p.keyboard.press('Control+v');
+    await espera(pecas, la + 1);
+    await p.locator('[data-tela="2"]').click();
+    await campo('colar').click();
+    await espera(pecas, la + 2);
+    // Dentro de um campo, copiar e colar são os do navegador.
+    await campo('nome').selectText();
+    await p.keyboard.press('Control+c');
+    await p.keyboard.press('End');
+    await p.keyboard.press('Control+v');
+    await espera(pecas, la + 2);
+    await p.locator('[data-tela="2"]').click();
+    const telas = await p.locator('[data-tela]').count();
+    await campo('duplicarTela').click();
+    await espera(() => p.locator('[data-tela]').count(), telas + 1);
+    assert.equal(await p.locator('[data-tela][aria-current=true]').innerText(), 'Atalhos 2');
+    for (let n = 0; n < (await p.locator('#desfazer').isEnabled() ? 4 : 0); n++) await p.locator('#desfazer').click();
+    await espera(() => p.locator('[data-tela]').count(), telas);
+    await p.locator('[data-tela="0"]').click();
+  });
+
   await etapa('criar um botão com atalho gravado', async () => {
     await p.locator('.vago').first().click();
     for (const c of await janela().locator('nav button').all()) await c.click();

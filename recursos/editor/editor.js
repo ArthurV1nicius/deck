@@ -456,6 +456,18 @@ async function testar() {
   mostrar('Testar');
 }
 
+// --- copiar ---
+let copiada = null;  // peça copiada, que vale para qualquer tela até fechar a aba
+const nomeDaPeca = b => 'painel' in b ? primeiraMaiuscula(nomePeca(b).split(' ').slice(1).join(' '))
+  : b.nome || doc.catalogo.descrever(b)[0];
+
+function copiarPeca() {
+  copiada = structuredClone(doc.botao);
+  avisar(`${nomeDaPeca(copiada)}: copiado. Abra outra tela e use Ctrl + V ou o botão Colar`);
+}
+const colarPeca = () => copiada && tentar(() => doc.colar(copiada));
+const duplicarPeca = () => doc.botao && tentar(() => doc.colar(doc.botao));
+
 // --- opções da peça ou da tela ---
 const grupo = (rotulo, ...partes) => el('div', {class: 'grupo'}, rotulo && el('h3', {}, rotulo), ...partes);
 const campoTexto = (nome, rotulo, valor, exemplo, aoMudar, maximo = 2000) => el('label', {class: 'grupo'}, rotulo,
@@ -470,6 +482,7 @@ const interruptor = (nome, texto, explicacao, ligado, aoMudar, disabled = false)
 const lista = (nome, rotulo, opcoes, atual, aoMudar) => el('label', {class: 'grupo'}, rotulo, el('select', {'data-nome': nome,
   onchange: e => aoMudar(e.target.value)}, ...opcoes.map(([v, t]) => el('option', {value: v, selected: v === atual}, t))));
 const botaoRemover = () => el('button', {'data-nome': 'remover', onclick: () => doc.remover()}, 'Remover');
+const botaoCopiar = () => el('button', {'data-nome': 'copiar', title: 'Ctrl + C', onclick: copiarPeca}, 'Copiar');
 
 function mostrarOpcoes() {
   const o = $('opcoes'), rolagem = o.scrollTop, focado = o.contains(document.activeElement) && document.activeElement.dataset.nome;
@@ -497,7 +510,9 @@ function opcoesTela() {
     }}, 'Adicionar programa'),
     nota('O celular troca para esta tela sozinho quando a janela do programa vem para a frente.')),
     nota('Arraste as telas na lista para mudar a ordem em que aparecem no celular.'),
-    el('div', {class: 'fim'}, el('button', {'data-nome': 'apagarTela',
+    copiada && grupo('Peça copiada', el('button', {'data-nome': 'colar', title: 'Ctrl + V', onclick: colarPeca},
+      `Colar ${nomeDaPeca(copiada)}`)),
+    el('div', {class: 'fim'}, el('button', {'data-nome': 'duplicarTela', onclick: () => doc.duplicarTela()}, 'Duplicar tela'), el('button', {'data-nome': 'apagarTela',
       disabled: doc.cfg.paginas.length < 2 || !doc.podeSair(p), onclick: apagarTela}, 'Apagar tela'))];
 }
 
@@ -536,7 +551,7 @@ function opcoesPainel(b) {
       'Copiar comando'))] : [],
   };
   const medidas = [['Largura', 'w', COLUNAS - b.x, minimo[0], COLUNAS], ['Altura', 'h', LINHAS - b.y % LINHAS, minimo[1], LINHAS]];
-  const nome = k ? primeiraMaiuscula(nomePeca(b).split(' ').slice(1).join(' ')) : 'Lista de cenas';
+  const nome = k ? nomeDaPeca(b) : 'Lista de cenas';
   return [el('h2', {}, nome), ...(tem(extras, k) ? extras[k]() : []),
     el('div', {class: 'medidas'}, ...medidas.map(([rotulo, c, limite, menor, total]) => el('label', {class: 'grupo'}, rotulo,
       el('span', {class: 'linha'}, el('input', {type: 'number', 'data-nome': c, min: menor, max: limite, step: passoDe(b),
@@ -545,7 +560,7 @@ function opcoesPainel(b) {
           v -= (v - menor) % passoDe(b);
           if (v === b[c] || !tentar(() => doc.trocar(doc.sel, {...b, [c]: v}))) mostrarOpcoes();
         }}), `de ${total}`)))),
-    NOTAS[k || 'cenas'] && nota(NOTAS[k || 'cenas']), el('div', {class: 'fim'}, botaoRemover())];
+    NOTAS[k || 'cenas'] && nota(NOTAS[k || 'cenas']), el('div', {class: 'fim'}, botaoCopiar(), botaoRemover())];
 }
 
 function opcoesCidade(b) {
@@ -598,7 +613,9 @@ function opcoesBotao(b) {
       : 'Exige 1 segundo, evita toque sem querer.', !!b.segurar || live, modo('segurar'), live),
     ['volume', 'spotify', 'teclas'].includes(k)
       && interruptor('repetir', 'Repetir enquanto segura', 'Bom para volume e setas.', !!b.repetir, modo('repetir')),
-    el('div', {class: 'fim'}, el('button', {'data-nome': 'testar', onclick: testar,
+    el('div', {class: 'fim'},
+      el('button', {'data-nome': 'duplicar', title: 'Ctrl + D', onclick: duplicarPeca}, 'Duplicar'), botaoCopiar(),
+      el('button', {'data-nome': 'testar', onclick: testar,
       disabled: soCelular || !k || k === 'passos' && !passos.length,
       title: !soCelular ? null : k === 'tela' ? 'Só pelo celular' : 'Só pelo celular, para não transmitir nem gravar sem querer'},
     'Testar'), botaoRemover())];
@@ -781,9 +798,15 @@ $('nova-tela').onclick = novaTela;
 addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && arrasto) return largar();
   if (!(ev.ctrlKey || ev.metaKey) || ev.shiftKey || ev.altKey || document.querySelector('dialog')) return;
-  if (ev.key.toLowerCase() === 's') { ev.preventDefault(); salvar() }
-  // Dentro de um campo de texto, o desfazer é o do próprio campo.
-  if (ev.key.toLowerCase() === 'z' && !ev.target.matches('input:not([type=checkbox])')) { ev.preventDefault(); doc.desfazer() }
+  const tecla = ev.key.toLowerCase();
+  if (tecla === 's') { ev.preventDefault(); salvar() }
+  // Dentro de um campo de texto, ou com um texto marcado, os outros atalhos são os do navegador.
+  if (ev.target.matches('input:not([type=checkbox])') || String(getSelection())) return;
+  const fazer = {z: () => doc.desfazer(), ...(!$('botoes').hidden && {c: doc.botao && copiarPeca, v: copiada && colarPeca,
+    d: doc.botao && duplicarPeca})}[tecla];
+  if (!fazer) return;
+  ev.preventDefault();
+  fazer();
 });
 
 entrar();

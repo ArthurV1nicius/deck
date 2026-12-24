@@ -199,6 +199,22 @@ class Documento {
     });
   }
 
+  /** Põe uma cópia de b nesta tela, no lugar livre mais perto de onde ela estava. */
+  colar(b) {
+    const {botoes, nome} = this.pagina, telas = new Set(this.cfg.paginas.map(p => p.id));
+    if (repetida(botoes, b)) throw new Erro(`${nomePeca(b)} já está na tela ${nome}`);
+    if ([b, ...(b.passos || [])].some(a => 'tela' in a && !telas.has(a.tela)))
+      throw new Erro('A tela que este botão abre não existe mais');
+    const longe = p => Math.abs(p.x - b.x) + Math.abs(p.y - b.y);
+    let nova;
+    for (const t of tamanhos(b, ...tamanho(b))) {
+      const livres = Array.from({length: quadros(botoes)}, (_, q) => lugares(q, t)).flat().filter(p => livre(botoes, p));
+      if (livres.length) { nova = livres.reduce((a, p) => longe(p) < longe(a) ? p : a); break }
+    }
+    if (!nova) throw semEspaco(b, nome);
+    this.mudar(() => { this.pagina.botoes = [...botoes, structuredClone(nova)]; this.sel = botoes.length });
+  }
+
   remover() {
     this.mudar(() => { this.pagina.botoes.splice(this.sel, 1); this.sel = null });
   }
@@ -228,11 +244,14 @@ class Documento {
   }
 
   // --- telas ---
-  nomeLivre(base) {
+  /** Nome que nenhuma tela tem. numerar: já começa em "base 2", como nas cópias. */
+  nomeLivre(base, numerar = false) {
     const nomes = new Set(this.cfg.paginas.map(p => p.nome));
-    let nome = base;
-    for (let n = 2; nomes.has(nome); n++) nome = `${base} ${n}`;
-    return nome;
+    let n = numerar ? 2 : 1;
+    // O nome de uma tela tem até 40 letras, contando o número.
+    const nome = () => n === 1 ? base : `${Array.from(base).slice(0, 36).join('').trimEnd()} ${n}`;
+    while (nomes.has(nome())) n++;
+    return nome();
   }
 
   novaTela(modelo) {
@@ -244,6 +263,13 @@ class Documento {
     if (!p.programas.length) delete p.programas;
     p.botoes = p.botoes.map(b => this.comCidade(b));
     this.mudar(() => { this.cfg.paginas.push(p); this.tela = this.cfg.paginas.length - 1; this.sel = null });
+  }
+
+  /** Cópia da tela atual, logo depois dela. Os programas que a abrem continuam só com a original. */
+  duplicarTela() {
+    const p = structuredClone(sem(this.pagina, 'id', 'programas'));
+    p.nome = this.nomeLivre(p.nome.replace(/ \d+$/, '') || p.nome, true);
+    this.mudar(() => { this.cfg.paginas.splice(++this.tela, 0, p); this.sel = null });
   }
 
   moverTela(de, para) {
