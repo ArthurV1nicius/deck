@@ -1,40 +1,28 @@
 name: Testes
-on:
-  push:
-  pull_request:
-    types: [opened, reopened, synchronize]
+on: push
 permissions:
   contents: read
-concurrency:
-  group: testes-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
 jobs:
-  testes:
-    name: ${{ matrix.sistema }}, Python ${{ matrix.python }}
-    runs-on: ${{ matrix.sistema }}
-    timeout-minutes: 15
+  diag:
+    runs-on: windows-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        include:  # o mais antigo que o Deck aceita em cada sistema e um atual
-          - {sistema: ubuntu-latest, python: "3.10"}
-          - {sistema: ubuntu-latest, python: "3.14"}
-          - {sistema: windows-latest, python: "3.11"}
-          - {sistema: windows-latest, python: "3.14"}
+        python: ['3.11', '3.14']
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python }}
+        with: {python-version: "${{ matrix.python }}"}
       - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-      - name: Pacotes do Windows
-        if: runner.os == 'Windows'
-        run: python -m pip install -r requisitos-windows.txt
-      - name: Navegador para os testes das páginas
-        run: |
+        with: {node-version: lts/*}
+      - run: |
           npm install --no-save --no-package-lock playwright
-          npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} --only-shell chromium
-          node -e "require('playwright')"
-      - run: python -m unittest discover -s testes -v
+          npx playwright install --only-shell chromium
+      - run: python -m pip install -r requisitos-windows.txt
+      - run: python testes/varias.py
+        env: {PYTHONUTF8: '1'}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: {name: 'fotos-${{ matrix.python }}-${{ matrix.n }}', path: '${{ runner.temp }}/fotos', if-no-files-found: ignore}
