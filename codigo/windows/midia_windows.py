@@ -15,8 +15,14 @@ async def _sessoes():
     return list((await Gerente.request_async()).get_sessions())
 
 
-def _tocando(s):
-    return int(s.get_playback_info().playback_status) == TOCANDO
+def _estado(s, acao="tocar"):
+    """Se está tocando, em ordem aleatória ou como repete, conforme a ação. None em próxima e anterior.
+    Também é None por um instante, de vez em quando: o Windows fica sem informação do player."""
+    info = s.get_playback_info()
+    if info is None:
+        return None
+    return {"tocar": int(info.playback_status) == TOCANDO, "aleatorio": info.is_shuffle_active,
+            "repetir": info.auto_repeat_mode}.get(acao)
 
 
 def _eh_spotify(s):
@@ -34,15 +40,8 @@ async def _spotify():
 def players():
     """{identificação: está tocando}."""
     async def ler():
-        return {s.source_app_user_model_id: _tocando(s) for s in await _sessoes()}
+        return {s.source_app_user_model_id: bool(_estado(s)) for s in await _sessoes()}
     return asyncio.run(ler())
-
-
-def _estado(s, acao):
-    """O que a ação liga, desliga ou troca. None em próxima e anterior."""
-    info = s.get_playback_info()
-    return {"tocar": int(info.playback_status) == TOCANDO, "aleatorio": info.is_shuffle_active,
-            "repetir": info.auto_repeat_mode}.get(acao)
 
 
 async def _acionar(s, acao):
@@ -54,18 +53,17 @@ async def _acionar(s, acao):
     elif acao == "anterior":
         certo = await s.try_skip_previous_async()
     elif acao == "aleatorio":
-        certo = await s.try_change_shuffle_active_async(not s.get_playback_info().is_shuffle_active)
+        certo = await s.try_change_shuffle_active_async(not antes)
     else:  # repetir: nada → lista → música → nada
         from winrt.windows.media import MediaPlaybackAutoRepeatMode as Modo
         ordem = {Modo.NONE: Modo.LIST, Modo.LIST: Modo.TRACK, Modo.TRACK: Modo.NONE}
-        certo = await s.try_change_auto_repeat_mode_async(
-            ordem.get(s.get_playback_info().auto_repeat_mode, Modo.LIST))
+        certo = await s.try_change_auto_repeat_mode_async(ordem.get(antes, Modo.LIST))
     if not certo:
         raise Erro("O player não aceitou este comando agora")
     # Entre tocar e pausar, o Windows escolhe pelo último estado que o player mostrou, e ele demora a mostrar
     # o novo. Sem esperar, um segundo toque logo em seguida repetiria o primeiro e se perderia.
     limite = time.monotonic() + 1
-    while antes is not None and _estado(s, acao) == antes and time.monotonic() < limite:
+    while antes is not None and _estado(s, acao) in (antes, None) and time.monotonic() < limite:
         await asyncio.sleep(0.01)
 
 
@@ -95,8 +93,10 @@ def ler_spotify():
         except Erro:
             return None
         info, tempo = s.get_playback_info(), s.get_timeline_properties()
+        if info is None or tempo is None:
+            raise Erro("O player não respondeu")  # o celular continua mostrando a leitura anterior
         dados = await s.try_get_media_properties_async()
-        toca, duracao = _tocando(s), tempo.end_time.total_seconds()
+        toca, duracao = int(info.playback_status) == TOCANDO, tempo.end_time.total_seconds()
         # O Windows só anota a posição de vez em quando; soma o que passou desde então.
         posicao = tempo.position.total_seconds()
         if toca and posicao:

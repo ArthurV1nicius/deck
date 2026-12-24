@@ -82,6 +82,24 @@ class Windows(unittest.TestCase):
                     self.assertTrue(achada and achada.samefile(Path(pasta, perfis)), achada)
 
     @unittest.skipUnless(os.environ.get("CI"), "abriria os navegadores do seu PC")
+    def test_player_sem_informacao_por_um_instante(self):
+        tocando, parado = (mock.Mock(playback_status=n, is_shuffle_active=False) for n in (4, 5))
+        aceita = mock.AsyncMock(return_value=True)
+        s = mock.Mock(source_app_user_model_id="Spotify.exe", try_toggle_play_pause_async=aceita,
+                      try_change_shuffle_active_async=aceita)
+        with mock.patch.object(self.midia, "_sessoes", mock.AsyncMock(return_value=[s])):
+            s.get_playback_info.side_effect = [tocando, None, tocando, None, parado]
+            self.midia.acionar("Spotify.exe", "tocar")
+            self.assertEqual(s.get_playback_info.call_count, 5, "espera o player confirmar")
+            s.get_playback_info.side_effect = None
+            s.get_playback_info.return_value = None
+            for acao in ("tocar", "aleatorio"):
+                self.midia.acionar_spotify(acao)
+            self.assertEqual(aceita.call_count, 3)
+            self.assertEqual(self.midia.players(), {"Spotify.exe": False})
+            with self.assertRaisesRegex(Erro, "não respondeu"):
+                self.midia.ler_spotify()
+
     @unittest.skipUnless(os.environ.get("CI"), "toca som e mexe no que estiver tocando")
     def test_toques_seguidos_em_um_player_de_verdade(self):
         pasta = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
