@@ -3,6 +3,68 @@ let limparVolume = () => {};
 // {botão: número da sequência em andamento}. Fica fora do botão porque a tela pode ser refeita no meio dela.
 const andando = new Map();
 
+// Os toques vão ao PC um de cada vez, na ordem, e os que chegam antes esperam aqui em vez de se perder.
+// Cada assunto (música, som, teclas) tem a sua fila, para um programa lento não segurar os outros botões.
+const filas = new Map();
+
+/** toque: {url, inverte, fazer}. Devolve uma promessa com o que fazer() disser, ou true se ele nem precisou ir. */
+function naFila(chave, toque) {
+  const espera = filas.get(chave);
+  if (!espera) {
+    filas.set(chave, []);
+    return esvaziar(chave, toque);
+  }
+  // Dois toques seguidos em um liga/desliga dão no mesmo que nenhum: assim o som não pisca depois do dedo parar.
+  if (toque.inverte && espera.at(-1)?.url === toque.url) {
+    espera.pop().fim(true);
+    return true;
+  }
+  return new Promise(fim => espera.push({...toque, fim}));
+}
+
+async function esvaziar(chave, primeiro) {
+  const certo = await primeiro.fazer(),
+    seguinte = filas.get(chave).shift();
+  if (seguinte) esvaziar(chave, seguinte).then(seguinte.fim);
+  else filas.delete(chave);
+  return certo;
+}
+
+/** Os toques que ainda esperavam deixam de valer. */
+function esquecer(chave) {
+  for (const t of filas.get(chave)?.splice(0) || []) t.fim(false);
+}
+
+/** Aciona um botão no PC. Se a rede falhar por um instante, tenta de novo; pelo número, o PC não faz duas vezes. */
+async function acionar(url, b, mais) {
+  const inicio = Date.now(),
+    toque = Math.random().toString(36).slice(2);
+  for (;;)
+    try {
+      return await api(url, 'POST', {'X-Versao': versao, 'X-Toque': toque, ...mais});
+    } catch (x) {
+      if (x.codigo === 409) {
+        for (let n = 0; n < 10 && tocando(); n++) await dormir(100);
+        await buscarBotoes();
+        // Mudou outra coisa no deck, e este botão continua no lugar: o toque vale.
+        const [, , pag, i] = url.split('/');
+        if (!b.segurar && JSON.stringify(paginasAtuais[pag]?.botoes[i]) === JSON.stringify(b))
+          return api(url, 'POST', {'X-Versao': versao, ...mais});
+      }
+      if (x.codigo || Date.now() - inicio > 3000) throw x;
+      await dormir(300);
+    }
+}
+
+// Lê o estado só depois que os toques param. "mexeu" muda a cada toque: uma leitura que começou antes dele é velha.
+const leituras = new Map();
+let mexeu = 0;
+
+function lerDepois(ler, ms) {
+  clearTimeout(leituras.get(ler));
+  leituras.set(ler, setTimeout(ler, ms));
+}
+
 function criar(b, url) {
   const e = document.createElement('button'),
     t = document.createElement('div'),
@@ -18,8 +80,7 @@ function criar(b, url) {
   t.append(icone(b.icone, b), n);
   e.append(t);
   if (b.estado) comEstado.push({b, e, t, n});
-  let toque = null,
-    ocupado = false;
+  const toques = new Map(); // um por dedo: com dois polegares no mesmo botão, cada um vale
   const mostrarVolume = v => {
     limparVolume();
     n.textContent = v + '%' + (estado.mudo ? ' (mudo)' : '');
@@ -72,102 +133,99 @@ function criar(b, url) {
       if (x.dataset.url === url)
         x.querySelector('.t span').textContent = s ? `${s.passo} de ${s.total}` : b.nome || '';
   };
-  const apertar = async () => {
+  /** Devolve false se o toque não pôde valer. */
+  const apertar = () => {
     if (b.abre !== undefined) {
       b.abre == null ? avisar('Esta tela não existe mais') : abrirTela(b.abre);
       return true;
     }
     if (andando.has(url)) {
-      try {
-        await api('/sequencia/parar/' + andando.get(url), 'POST');
-      } catch (x) {
-        avisar(x.message);
-      }
+      api('/sequencia/parar/' + andando.get(url), 'POST').catch(x => avisar(x.message));
       return true;
     }
-    if (ocupado) return true;
     if (pendente[b.estado]) {
       avisar('Aguarde o OBS terminar');
       return false;
     }
-    ocupado = true;
-    const alvo = b.obs === 'live' || b.obs === 'gravar' ? !estado[b.estado] : null;
+    // Sem fila: abrir um programa ou começar a live duas vezes seria pior que ignorar o toque.
+    if (!b.fila && filas.has(url)) {
+      avisar('Aguarde, o toque anterior ainda não terminou');
+      return false;
+    }
     prever(b.estado);
+    return naFila(fila, {url, inverte: INVERTE.test(b.estado), fazer: enviar});
+  };
+  const fila = b.fila === 'sozinha' ? url : b.fila || url;
+  const enviar = async () => {
+    const alvo = b.obs === 'live' || b.obs === 'gravar' ? !estado[b.estado] : null;
     try {
-      const d = await api(url, 'POST', {
-        'X-Versao': versao,
-        ...(b.obs ? {'X-Ativo': estado[b.estado] ? '1' : '0'} : {})
-      });
+      const d = await acionar(url, b, b.obs ? {'X-Ativo': estado[b.estado] ? '1' : '0'} : {});
       if (d.volume != null) mostrarVolume(d.volume);
       if (d.texto) avisar(d.texto, false, true);
+      if (d.aberto) esquecer(fila); // era um programa, e já abriu: quem tocou de novo só estava com pressa
       if (d.sequencia) return await seguir(d.sequencia);
-      if (b.estado === 'sp_aumentar' || b.estado === 'sp_diminuir') lerVolumeSpotify();
-      else if (b.obs || b.cena) {
-        if (alvo != null) {
-          pendente[b.estado] = {alvo, ate: Date.now() + 15000};
-          pintar();
-          pintarObs();
-        }
-        await dormir(150);
-        lerObs();
-      } else if (b.estado?.startsWith('sp_')) {
-        await dormir(250);
-        lerSpotify();
-      } else if (b.estado) {
-        if (b.estado === 'tocar') await dormir(250);
-        lerEstado();
+      if (alvo != null) {
+        pendente[b.estado] = {alvo, ate: Date.now() + 15000};
+        pintar();
+        pintarObs();
       }
       return true;
     } catch (x) {
-      if (x.codigo === 409) buscarBotoes();
-      if (previsto[b.estado]) {
-        delete previsto[b.estado];
-        estado[b.estado] = !estado[b.estado];
-        pintar();
-      }
+      if (!x.codigo) esquecer(fila); // sem conexão: os outros não podem valer de surpresa quando ela voltar
+      desfazer(b.estado);
       avisar(x.message);
       e.classList.add('erro');
       setTimeout(() => e.classList.remove('erro'), 700);
       return false;
     } finally {
-      ocupado = false;
+      if (b.estado) mexeu++;
+      if (b.estado === 'sp_aumentar' || b.estado === 'sp_diminuir') lerVolumeSpotify();
+      else if (b.obs || b.cena) lerDepois(lerObs, 150);
+      else if (b.estado?.startsWith('sp_')) lerDepois(lerSpotify, 250);
+      else if (b.estado) lerDepois(lerEstado, b.estado === 'tocar' ? 250 : 0);
     }
   };
-  const soltar = () => {
-    clearTimeout(toque?.espera);
-    toque = null;
-    e.classList.remove('ativo', 'segurando');
+  const soltar = v => {
+    clearTimeout(toques.get(v.pointerId)?.espera);
+    toques.delete(v.pointerId);
+    if (!toques.size) e.classList.remove('ativo', 'segurando');
+  };
+  // O dedo escorrega alguns milímetros em um toque rápido: vale enquanto ele não sai do botão.
+  // Quando vira deslize entre as telas, o próprio navegador cancela o toque.
+  const dentro = v => {
+    const r = e.getBoundingClientRect();
+    return (
+      Math.abs(v.clientX - r.x - r.width / 2) < r.width / 2 + FOLGA &&
+      Math.abs(v.clientY - r.y - r.height / 2) < r.height / 2 + FOLGA
+    );
   };
   e.onpointerdown = v => {
-    if (v.button || toque) return;
-    const meu = (toque = {x: v.clientX, y: v.clientY, repetiu: false});
+    if (v.button || (b.segurar && toques.size)) return;
+    const meu = {repetiu: false};
+    toques.set(v.pointerId, meu);
     e.classList.add('ativo');
     if (b.segurar) {
       e.classList.add('segurando');
       meu.espera = setTimeout(() => {
-        soltar();
-        navigator.vibrate?.(40);
-        apertar();
+        soltar(v);
+        if (apertar() !== false) navigator.vibrate?.(40);
       }, 1000);
     }
-    // Segurar parado repete; arrastar vira deslize e cancela.
     if (b.repetir)
       meu.espera = setTimeout(async () => {
         meu.repetiu = true;
-        while (toque === meu && e.isConnected && (await apertar())) await dormir(90);
+        while (toques.get(v.pointerId) === meu && e.isConnected && (await apertar())) await dormir(90);
       }, 350);
   };
   e.onpointermove = v => {
-    if (toque && Math.hypot(v.clientX - toque.x, v.clientY - toque.y) > FOLGA) soltar();
+    if (toques.has(v.pointerId) && !dentro(v)) soltar(v);
   };
-  e.onpointerup = () => {
-    const valeu = toque && !toque.repetiu;
-    soltar();
-    if (valeu && b.segurar) avisar('Segure por 1 segundo');
-    else if (valeu) {
-      navigator.vibrate?.(15);
-      apertar();
-    }
+  e.onpointerup = v => {
+    const meu = toques.get(v.pointerId);
+    soltar(v);
+    if (!meu || meu.repetiu) return;
+    if (b.segurar) avisar('Segure por 1 segundo');
+    else if (apertar() !== false) navigator.vibrate?.(15);
   };
   e.onpointercancel = e.onpointerleave = soltar;
   e.onclick = v => {
@@ -236,14 +294,22 @@ function pintar() {
   }
 }
 
-// Play/Pausar muda na hora do toque; enquanto o player não confirma, a leitura antiga é ignorada.
-const previsto = {};
+// Botões de liga e desliga mudam na hora do toque. Os players demoram a confirmar: até lá, a leitura antiga não vale.
+const INVERTE = /^(tocar|mudo|microfone|sp_tocar|sp_aleatorio|obs_(mic|som|camera)(:.*)?)$/,
+  previsto = {};
 
 function prever(k) {
-  if ((k !== 'tocar' && k !== 'sp_tocar') || estado[k] == null) return;
-  const v = !estado[k];
-  estado[k] = v;
-  previsto[k] = {v, ate: Date.now() + 2500};
+  if (k) mexeu++;
+  if (!INVERTE.test(k) || estado[k] == null) return;
+  estado[k] = !estado[k];
+  if (/^(sp_)?(tocar|aleatorio)$/.test(k)) previsto[k] = {v: estado[k], ate: Date.now() + 2500};
+  pintar();
+}
+
+function desfazer(k) {
+  if (!INVERTE.test(k) || estado[k] == null) return;
+  delete previsto[k];
+  estado[k] = !estado[k];
   pintar();
 }
 
@@ -257,7 +323,9 @@ function aceitar(novo) {
 }
 
 async function lerEstado() {
+  const antes = mexeu;
   try {
-    aceitar(await api('/api/estado'));
+    const d = await api('/api/estado');
+    if (antes === mexeu) aceitar(d);
   } catch {}
 }

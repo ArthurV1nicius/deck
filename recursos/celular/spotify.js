@@ -95,6 +95,7 @@ function pintarFaixa() {
 }
 
 async function lerSpotify() {
+  const antes = mexeu;
   let lido;
   try {
     lido = await api('/api/spotify');
@@ -108,11 +109,12 @@ async function lerSpotify() {
     if (Math.abs(conta - lido.posicao) < 1.5) lido.posicao = conta;
   }
   musica = lido;
-  aceitar({
-    sp_tocar: musica.sp_tocar || 0,
-    sp_aleatorio: musica.sp_aleatorio || 0,
-    sp_repetir: musica.sp_repetir || 0
-  });
+  if (antes === mexeu)
+    aceitar({
+      sp_tocar: musica.sp_tocar || 0,
+      sp_aleatorio: musica.sp_aleatorio || 0,
+      sp_repetir: musica.sp_repetir || 0
+    });
   pintarFaixa();
   const u = musica.capa || '';
   if (u === capaUrl) return;

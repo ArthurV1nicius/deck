@@ -106,6 +106,10 @@ em **Abrir em**, na lateral de um botão, se for só para ele. Aparecem os naveg
 um, os perfis deles: Chrome, Chromium, Edge, Brave, Vivaldi, Helium, Firefox, Zen, LibreWolf, Floorp e Waterfox. Outros
 navegadores, como o Opera, também podem ser escolhidos, mas sem a lista de perfis.
 
+Tocar várias vezes seguidas em um botão vale por todos os toques, na ordem. A exceção são os que abrem alguma coisa ou
+mexem na live e na gravação: enquanto o primeiro toque não termina, os outros não contam, e o celular avisa. Se a rede
+falhar por até 3 segundos, o celular tenta de novo sozinho.
+
 Um botão que só abre o navegador, sem site, mostra o nome e o logo dele. Se você der outro nome ou ícone ao botão, eles
 ficam como estão.
 

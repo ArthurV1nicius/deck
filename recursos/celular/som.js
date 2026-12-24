@@ -24,33 +24,33 @@ function linhaVolume(m, id, nome, ic) {
     v = el('span'),
     b = el('button'),
     o = {l, r, v, b, dedo: false, ate: 0, mudo: false};
-  let envio = false,
-    falta = null;
+  const falta = {}; // o último valor pedido de cada ação; vão um por vez, para não chegarem trocados
+  let envio = false;
   r.type = 'range';
   r.min = 0;
   r.max = 100;
   r.setAttribute('aria-label', 'Volume de ' + nome);
   const mandar = async (acao, n) => {
     o.ate = Date.now() + 1200;
-    try {
-      await api(`/som/${acao}/${encodeURIComponent(id)}/${n}`, 'POST');
-    } catch (x) {
-      o.ate = 0;
-      avisar(x.message);
-    }
-  };
-  r.oninput = async () => {
-    o.ate = Date.now() + 1200;
-    mostrar(o, +r.value, o.mudo);
-    falta = r.value;
+    falta[acao] = n;
     if (envio) return;
     envio = true;
-    while (falta != null) {
-      const n = falta;
-      falta = null;
-      await mandar('volume', n);
+    for (let k; (k = Object.keys(falta)[0]); ) {
+      const valor = falta[k];
+      delete falta[k];
+      try {
+        await api(`/som/${k}/${encodeURIComponent(id)}/${valor}`, 'POST');
+        o.ate = Date.now() + 1200;
+      } catch (x) {
+        o.ate = 0;
+        avisar(x.message);
+      }
     }
     envio = false;
+  };
+  r.oninput = () => {
+    mostrar(o, +r.value, o.mudo);
+    mandar('volume', r.value);
   };
   r.onpointerdown = () => (o.dedo = true);
   r.onpointerup = r.onpointercancel = () => (o.dedo = false);

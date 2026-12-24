@@ -32,7 +32,9 @@ async function api(url, method = 'GET', extra = {}) {
   } finally {
     clearTimeout(t);
   }
-  const d = await r.json();
+  const d = await r.json().catch(() => {
+    throw Error('Sem conexão com o PC');
+  });
   if (!r.ok) throw Object.assign(Error(d.erro), {codigo: r.status});
   return d;
 }

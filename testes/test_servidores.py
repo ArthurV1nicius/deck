@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
@@ -102,6 +103,37 @@ class Celular(unittest.TestCase):
             self.assertEqual(self.pedir("/apertar/x/y", "POST", X_Versao=self.versao)[0], 404)
             acionar.assert_not_called()
 
+    def test_o_mesmo_toque_so_vale_uma_vez(self):
+        liberar, vezes = threading.Event(), []
+
+        def acionar(*_):
+            vezes.append(1)
+            liberar.wait(5)
+            if len(vezes) == 2:
+                raise servidor.Erro("motivo")
+            return {"ok": True, "volume": 40}
+        with mock.patch.object(servidor.acoes, "apertar", acionar), ThreadPoolExecutor() as fios:
+            # O celular desistiu de esperar e mandou de novo enquanto o PC ainda fazia o primeiro.
+            respostas = [fios.submit(self.apertar, X_Toque="a") for _ in range(3)]
+            time.sleep(0.2)
+            liberar.set()
+            self.assertEqual({r.result()[1]["volume"] for r in respostas}, {40})
+            self.assertEqual(len(vezes), 1)
+            for _ in range(2):
+                self.assertEqual(self.apertar(X_Toque="b"), (500, {"erro": "motivo"}))
+            self.assertEqual(len(vezes), 2)
+            for n in range(300):
+                servidor.uma_vez(f"c{n}", lambda: None)
+            self.assertLessEqual(len(servidor._toques), 200)
+
+    def test_fila_de_cada_botao(self):
+        for b, fila in (({"midia": "proxima"}, "musica"), ({"spotify": "tocar"}, "musica"), ({"volume": "mudo"}, "som"),
+                        ({"obs": "mic"}, "obs"), ({"comando": "x"}, "sozinha"), ({"teclas": "ctrl+c"}, "teclas"),
+                        ({"spotify": "abrir"}, None), ({"obs": "live"}, None), ({"app": "x"}, None),
+                        ({"passos": [{"comando": "x"}]}, None)):
+            with self.subTest(b):
+                self.assertEqual(servidor.aparencia({"x": 0, "y": 0, **b}, []).get("fila"), fila)
+
     def test_arquivo_editado_a_mao_com_erro_da_mensagem(self):
         # Sem resposta, o celular diria "Sem conexão com o PC", que não é o problema.
         for defeito in ({"app": 5}, {"teclas": 7}, {"comando": "a\0b"}, {"passos": 3}):
@@ -120,6 +152,8 @@ class Celular(unittest.TestCase):
             self.assertEqual(self.apertar()[0], 200)
             self.assertTrue(alvo.exists())
             self.assertEqual(self.apertar(1), (500, {"erro": "motivo"}))
+            self.versao = config.salvar(telas(botao(comando="exec sleep 3")), None)
+            self.assertEqual(self.apertar(), (200, {"ok": True, "aberto": True}), "é um programa, que continua aberto")
 
     def test_celular_entra_e_e_removido(self):
         convite = celulares.convite("usb")

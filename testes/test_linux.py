@@ -30,7 +30,20 @@ class Player(unittest.TestCase):
     def test_outro_que_comecou_depois_tem_a_vez(self):
         e = Escolha()
         e.apertou("tocar", e.atual({"spotify": True, "vlc": False}))
+        e.quando -= 3
         self.assertEqual(e.atual({"spotify": False, "vlc": True})[:2], ("vlc", True))
+
+    def test_toques_seguidos_continuam_no_mesmo_player(self):
+        # O Spotify demora a mostrar que voltou a tocar, e há uma aba tocando: o terceiro toque não pode ir para ela.
+        e = Escolha()
+        for visto in (True, False, False, True):
+            atual = e.atual({"spotify": visto, "firefox": True})
+            self.assertEqual(atual[0], "spotify")
+            e.apertou("tocar", atual)
+        # Parece parado enquanto troca de música.
+        e.apertou("proxima", e.atual({"spotify": True, "firefox": True}))
+        self.assertEqual(e.atual({"spotify": False, "firefox": True})[0], "spotify")
+        self.assertEqual(e.atual({"firefox": True})[0], "firefox", "o Spotify fechou")
 
 
 @unittest.skipIf(apoio.WINDOWS, "só no Linux")

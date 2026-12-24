@@ -3,7 +3,8 @@ let paineis = [],
   cenas = [],
   obsInfo = {motivo: 'Conectando ao OBS…'},
   pendente = {};
-const botaoCena = c => criar({nome: c, icone: 'cena', cena: c, estado: 'cena'}, '/cena/' + encodeURIComponent(c));
+const botaoCena = c =>
+  criar({nome: c, icone: 'cena', cena: c, estado: 'cena', fila: 'obs'}, '/cena/' + encodeURIComponent(c));
 const hms = s => [s / 3600, (s / 60) % 60, s % 60].map(x => String(Math.floor(x)).padStart(2, '0')).join(':');
 
 function painel(b, w, h) {
@@ -56,12 +57,14 @@ function pintarObs() {
 }
 
 async function lerObs() {
+  const antes = mexeu;
   let m;
   try {
     m = await api('/api/obs');
   } catch {
     return;
   }
+  if (antes !== mexeu) return; // tocaram em um botão enquanto o PC respondia: a próxima leitura vale mais
   obsInfo = m;
   for (const k in pendente) {
     const q = pendente[k];
@@ -74,7 +77,7 @@ async function lerObs() {
   for (const k of new Set([...Object.keys(estado), ...Object.keys(m)]))
     if (k === 'cena' || k.startsWith('obs_')) estado[k] = m[k] ?? null;
   const novas = m.cenas || [];
-  if (JSON.stringify(novas) !== JSON.stringify(cenas)) {
+  if (JSON.stringify(novas) !== JSON.stringify(cenas) && !tocando()) {
     cenas = novas;
     desenhar(paginasAtuais);
   } else {

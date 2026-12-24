@@ -1,5 +1,8 @@
 """O que vale para os botões em qualquer sistema: nomes aceitos, conferência e escolha do player."""
+import contextlib
 import re
+import threading
+import time
 
 import clima
 import grade
@@ -45,6 +48,8 @@ class Escolha:
         self.ultimo = ""
         self.pausado = ""  # player que o deck pausou e que o próximo Play deve retomar
         self.outros = set()  # quem já constava como tocando quando ele foi pausado
+        self.quando = -9  # momento do último comando
+        self.trava = threading.Lock()  # um comando por vez, mesmo com dois celulares
 
     def atual(self, players):
         """players: {nome: está tocando}. Devolve (nome, está tocando, todos os que tocam), ou None se não há."""
@@ -54,6 +59,10 @@ class Escolha:
         # começado a tocar de lá para cá (abas às vezes ficam presas em "tocando").
         tocando = {n for n, toca in players.items() if toca}
         self.outros &= tocando
+        # Logo depois de um comando, o player pode ainda mostrar o estado antigo ou parecer parado enquanto
+        # troca de música. Toques seguidos continuam nele, em vez de ir parar em outro.
+        if self.ultimo in players and time.monotonic() - self.quando < 2:
+            return self.ultimo, players[self.ultimo], tocando
         if not players.get(self.pausado, True) and tocando <= self.outros:
             return self.pausado, False, tocando
         # Quem está tocando; no empate, o último controlado (para o Play retomar
@@ -63,6 +72,7 @@ class Escolha:
 
     def apertou(self, acao, atual):
         self.ultimo, toca, tocando = atual
+        self.quando = time.monotonic()
         if acao == "tocar":
             self.pausado = self.ultimo if toca else ""
             self.outros = tocando - {self.pausado} if self.pausado else set()
@@ -80,11 +90,13 @@ def criar_apertar(som, executar, ler_volume):
         if "som_app" in b:
             mudo = som.silenciar(b["som_app"], b.get("modo"))
             return {"ok": True, "texto": f"{b.get('programa') or b['som_app']}: {'mudo' if mudo else 'com som'}"}
+        resposta = {"ok": True}
         if "obs" in b:
             obs.executar(b["obs"], ativo, b.get("modo"), b.get("fonte"))
         else:
-            executar(b)
-        resposta = {"ok": True}
+            with escolha.trava if "midia" in b else contextlib.nullcontext():
+                if executar(b):
+                    resposta["aberto"] = True
         if b.get("volume") in ("aumentar", "diminuir"):
             resposta["volume"] = ler_volume()
         return resposta

@@ -21,6 +21,9 @@ for (const t of ['touchstart', 'touchend', 'touchcancel'])
     {passive: true}
   );
 
+/** Refazer a tela embaixo do dedo perderia o toque. */
+const tocando = () => dedos > 0 && Date.now() - ultimoToque < 3000;
+
 async function lerFoco() {
   let d;
   try {
@@ -95,6 +98,7 @@ async function buscarBotoes() {
     if (pagina && pagina !== d.pagina) return location.reload();
     pagina = d.pagina;
     if (s !== ultimo) {
+      if (tocando()) return;
       ultimo = s;
       desenhar(d.paginas);
       lerEstado();

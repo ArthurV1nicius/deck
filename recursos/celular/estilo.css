@@ -735,6 +735,9 @@ section {
   min-height: 0;
   touch-action: pan-x;
 }
+.uma .b {
+  touch-action: none;
+}
 .t {
   width: min(100%, 124px);
   height: min(100%, 112px);

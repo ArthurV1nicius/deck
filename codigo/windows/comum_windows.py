@@ -54,9 +54,11 @@ def no_fio(nome, espera=8, modo=0):
         def chamar(*args):
             if threading.current_thread().name.startswith(nome):
                 return funcao(*args)
+            tarefa = fio.submit(funcao, *args)
             try:
-                return fio.submit(funcao, *args).result(espera)
+                return tarefa.result(espera)
             except Demorou:
+                tarefa.cancel()  # se ainda não começou, não pode valer depois do aviso de erro
                 raise Erro("O Windows demorou para responder") from None
             except ImportError as e:
                 raise Erro(f"Falta uma parte do Deck ({e.name}). Instale de novo") from None

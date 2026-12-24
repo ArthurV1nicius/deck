@@ -9,6 +9,8 @@ const telaAtual = () => Math.round(main.scrollLeft / (main.clientWidth || 1)),
 function mostrarTelas() {
   for (const s of main.children) s.hidden = s.ponto.hidden = pasta == null ? s.pasta : s.dono !== pasta;
   $('#voltar').hidden = pasta == null;
+  // Sem outra tela para deslizar, o dedo que escorrega de lado também vale como toque.
+  main.classList.toggle('uma', visiveis().length === 1);
 }
 
 function irPara(s, suave) {

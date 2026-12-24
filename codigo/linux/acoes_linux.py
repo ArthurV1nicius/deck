@@ -391,6 +391,7 @@ def apelidos():
 
 
 def executar(b):
+    """Devolve True se abriu um programa, que continua aberto."""
     if eh_obs(b.get("app")) and obs_rodando():
         return mostrar_obs()
     args = montar(b)
@@ -403,6 +404,7 @@ def executar(b):
         # O ydotool só procura o serviço na pasta da sessão; o que é do sistema responde em outro lugar.
         if soquete := soquete_ydotool():
             ambiente = {**os.environ, "YDOTOOL_SOCKET": soquete}
+    programa = args[0] not in ("playerctl", "wpctl", "ydotool")
     # Arquivo em vez de pipe: um programa aberto pelo deck nunca trava na saída.
     with tempfile.TemporaryFile() as saida:
         p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=saida,
@@ -410,11 +412,12 @@ def executar(b):
         try:
             codigo = p.wait(timeout=1.5)
         except subprocess.TimeoutExpired:
-            return  # continua aberto: é um programa, não uma falha
+            return programa  # continua aberto: não é uma falha
         if codigo:
             saida.seek(0)
             texto = saida.read(2000).decode(errors="replace").strip()
             raise Erro(texto.splitlines()[-1][:120] if texto else f"Falhou (código {codigo})")
+    return "spotify" in b and programa  # o Play com o Spotify fechado
 
 
 def ler_volume():

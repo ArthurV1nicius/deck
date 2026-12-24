@@ -253,7 +253,7 @@ def rodar(args, **opcoes):
                                  **SEM_JANELA, **opcoes)
             codigo = p.wait(timeout=1.5)
         except subprocess.TimeoutExpired:
-            return  # continua aberto: é um programa, não uma falha
+            return True  # continua aberto: é um programa, não uma falha
         except OSError as e:
             raise Erro(f"Não consegui abrir: {e.strerror}") from None
         if codigo:
@@ -385,7 +385,8 @@ def tocar_spotify(acao):
             raise Erro("O Spotify não está com som agora")
         return som.mudar("spotify", "volume", str(max(0, min(100, s["volume"] + (5 if acao == "aumentar" else -5)))))
     if acao == "tocar" and not rodando("spotify.exe"):
-        return abrir_app("spotify")
+        abrir_app("spotify")
+        return True
     midia.acionar_spotify(acao)
 
 
@@ -418,8 +419,9 @@ ler_capa = midia.ler_capa
 
 # --- botões -----------------------------------------------------------------
 def executar(b):
+    """Devolve True se abriu um programa, que continua aberto."""
     if "comando" in b:
-        rodar(b["comando"], shell=True)
+        return rodar(b["comando"], shell=True)
     elif "app" in b:
         if eh_obs(b["app"]) and obs_rodando():
             return mostrar_obs()
@@ -427,7 +429,7 @@ def executar(b):
     elif "navegador" in b:
         abrir_navegador(b["navegador"], b.get("em"))
     elif "spotify" in b:
-        tocar_spotify(b["spotify"])
+        return tocar_spotify(b["spotify"])
     elif "abrir" in b:
         abrir(os.path.expandvars(os.path.expanduser(b["abrir"])))
     elif "midia" in b:

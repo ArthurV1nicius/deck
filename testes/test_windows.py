@@ -34,6 +34,17 @@ class Windows(unittest.TestCase):
         self.assertTrue(itens["Aplicativos"]["ok"], itens["Aplicativos"])
         self.assertTrue(all(i["detalhe"] for i in itens.values()))
 
+    def test_o_que_demorou_nao_vale_depois(self):
+        feitos, no_fio = [], self.c.no_fio("deck-teste", espera=0.2)
+        lento, rapido = no_fio(lambda: time.sleep(0.6)), no_fio(lambda: feitos.append(1))
+        for funcao in (lento, rapido):
+            with self.assertRaisesRegex(Erro, "demorou"):
+                funcao()
+        time.sleep(0.4)
+        self.assertEqual(feitos, [], "o celular já mostrou o erro")
+        rapido()
+        self.assertEqual(feitos, [1])
+
     def test_aplicativos_e_icones(self):
         apps = self.a.listar_apps()
         self.assertGreater(len(apps), 3)

@@ -9,6 +9,7 @@ import ssl
 import subprocess
 import sys
 import threading
+from concurrent.futures import Future
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import unquote
 
@@ -69,6 +70,39 @@ def numero_da_tela(paginas, ident):
     return next((i for i, p in enumerate(paginas) if ident and p.get("id") == ident), None)
 
 
+_toques, _trava_toques = {}, threading.Lock()
+
+
+def uma_vez(toque, fazer):
+    """Aciona o botão e devolve a resposta. Quando a rede falha, o celular manda o mesmo toque
+    de novo sem saber se ele chegou: na segunda vez, só recebe a resposta da primeira."""
+    if not toque:  # página aberta desde antes desta versão
+        return fazer()
+    with _trava_toques:
+        novo = toque not in _toques
+        resposta = _toques.setdefault(toque, Future())
+        if len(_toques) > 200:
+            del _toques[next(iter(_toques))]
+    if novo:
+        try:
+            resposta.set_result(fazer())
+        except Exception as e:
+            resposta.set_exception(e)
+    return resposta.result()
+
+
+# Vários toques seguidos valem todos, um por vez, com os outros do mesmo assunto. O que não está aqui
+# abre alguma coisa, e um toque enquanto ela abre não conta.
+FILAS = {"midia": "musica", "spotify": "musica", "volume": "som", "som_app": "som", "saida": "som",
+         "teclas": "teclas", "janela": "teclas", "comando": "sozinha"}
+
+
+def fila(b):
+    if b.get("spotify") == "abrir" or b.get("obs") in ("live", "gravar"):
+        return None
+    return "obs" if "obs" in b else next((f for k, f in FILAS.items() if k in b), None)
+
+
 def aparencia(b, paginas):
     """O que o celular pode ver de um botão; os comandos ficam no PC."""
     v = {k: b[k] for k in ("nome", "icone", "cor", "repetir", "segurar", "obs", "spotify", "painel",
@@ -83,6 +117,8 @@ def aparencia(b, paginas):
         v["passos"] = len(b["passos"])
         if any(p.get("obs") == "live" for p in b["passos"]):
             v["segurar"] = True  # transmitir sem querer seria grave
+    if f := fila(b):
+        v["fila"] = f
     estado = b.get("volume") or b.get("midia")
     if estado in ("microfone", "mudo", "tocar"):
         v["estado"] = estado
@@ -251,8 +287,9 @@ class Celular(BaseHTTPRequestHandler):
         if not self.autorizado():
             return
         try:
+            toque = self.headers.get("X-Toque")
             if self.path.startswith("/cena/"):
-                acoes.obs.trocar_cena(unquote(self.path[6:]))
+                uma_vez(toque, lambda: acoes.obs.trocar_cena(unquote(self.path[6:])))
                 return self.responder(200, {"ok": True})
             if mudanca := re.fullmatch(r"/som/(volume|mudo)/([^/]*)/(\d{1,3})", self.path):
                 som.mudar(unquote(mudanca[2]), mudanca[1], mudanca[3])
@@ -278,8 +315,9 @@ class Celular(BaseHTTPRequestHandler):
             if "tela" in b:
                 return self.responder(200, {"ok": True})  # quem troca de tela é o celular
             if "passos" in b:
-                return self.responder(200, {"ok": True, "sequencia": sequencia.iniciar(b, self.path)})
-            self.responder(200, acoes.apertar(b, self.headers.get("X-Ativo")))
+                return self.responder(200, {"ok": True, "sequencia": uma_vez(
+                    toque, lambda: sequencia.iniciar(b, self.path))})
+            self.responder(200, uma_vez(toque, lambda: acoes.apertar(b, self.headers.get("X-Ativo"))))
         except (Erro, ErroOBS, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             self.responder(500, {"erro": str(e)})
 
