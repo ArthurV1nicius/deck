@@ -27,7 +27,7 @@ class Pagina(unittest.TestCase):
                 fim = time.monotonic() + 5
                 while not (pasta / "link").exists() and time.monotonic() < fim:
                     time.sleep(.05)
-                self.assertEqual(apoio.rodar_navegador("pagina.js", (pasta / "link").read_text().strip(), pasta), "")
+                apoio.rodar_navegador("pagina.js", (pasta / "link").read_text().strip(), pasta)
                 paginas = json.loads((pasta / "dados/deck/botoes.json").read_text(encoding="utf-8"))["paginas"]
                 self.assertEqual(paginas[0]["botoes"][0]["nome"], "Site")
             finally:

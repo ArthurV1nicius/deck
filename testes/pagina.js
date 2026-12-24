@@ -243,7 +243,7 @@ const ler = () => JSON.parse(fs.readFileSync(arquivo, 'utf8'));
     fs.rmSync(path.join(pasta, 'dados', 'deck', 'icones', imagens[0]));  // como em um PC que não a tem
     await importar();
     await janela().getByText('Importe só se confia').waitFor();
-    assert.match(await janela().locator('.comandos').innerText(), /loginctl/);
+    assert.match(await janela().locator('.comandos').innerText(), /loginctl|LockWorkStation/);
     await janela().getByRole('button', {name: 'Juntar às minhas'}).click();
     await aviso('importadas');
     await espera(() => p.locator('[data-tela]').count(), telas * 2);

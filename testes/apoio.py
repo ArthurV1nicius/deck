@@ -46,10 +46,11 @@ def tem_navegador():
 
 
 def rodar_navegador(roteiro, *args):
-    """Roda um roteiro desta pasta no navegador. Devolve o erro, ou "" se deu tudo certo."""
+    """Roda um roteiro desta pasta no navegador. A falha dele vira a falha do teste."""
     r = subprocess.run([NODE, str(RAIZ / "testes" / roteiro), *map(str, args)], capture_output=True, encoding="utf-8",
                        timeout=120)
-    return r.returncode and (r.stdout[-1500:] + r.stderr[-3000:] or "falhou sem dizer o motivo") or ""
+    if r.returncode:
+        raise AssertionError(r.stdout[-1500:] + r.stderr[-3000:] or "O roteiro falhou sem dizer o motivo")
 
 
 def ambiente(pasta, **mais):

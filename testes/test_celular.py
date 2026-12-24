@@ -55,7 +55,7 @@ class Celular(unittest.TestCase):
                         time.sleep(0.05)
                 link = next(linha.strip() for linha in deck.stdout if url in linha)
                 editor = f"http://127.0.0.1:{env['DECK_PORTA_PROGRAMA']}"
-                self.assertEqual(apoio.rodar_navegador("celular.js", url, pasta, link, editor), "")
+                apoio.rodar_navegador("celular.js", url, pasta, link, editor)
             finally:
                 deck.terminate()
                 deck.wait(10)

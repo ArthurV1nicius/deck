@@ -60,8 +60,8 @@ ExecStart=/usr/bin/ydotoold --socket-own=1000:1000
 
 ## Windows
 
-O código foi escrito para o Windows 10 e 11 e para vir em um instalador, que **não está nesta pasta**. Sem ele, instale o
-Python 3.11 ou mais novo e, na pasta do Deck, os pacotes que ele usa:
+O código foi escrito para o Windows 10 e 11 e para vir em um instalador, que **não está nesta pasta**. Sem ele, instale
+o Python 3.11 ou mais novo e, na pasta do Deck, os pacotes que ele usa:
 
 ```bash
 python -m pip install -r requisitos-windows.txt
@@ -143,7 +143,7 @@ Em `~/.config/deck` no Linux e em `%APPDATA%\deck` no Windows.
 | O Deck não liga no Linux | `journalctl --user -u deck -n 30 --no-pager -o cat` |
 | O Deck não liga no Windows | Veja `%APPDATA%\deck\deck.log` |
 | O celular não abre a página pelo Wi-Fi | Confira se estão na mesma rede e libere a porta 8765 no firewall |
-| Os atalhos de teclado não funcionam | Na aba Conexão, clique em Ligar serviço |
+| Os atalhos de teclado não funcionam | Na aba Conexão, clique em Ligar serviço. Sem esse botão, veja [Atalhos de teclado](#atalhos-de-teclado) |
 | Faltam os watts do processador no Linux | `sh codigo/linux/liberar-watts.sh` (`--desfazer` volta ao normal) |
 | O editor diz para abrir o Deck pelo menu | O código de entrada venceu ou já foi usado. Abra de novo pelo menu |
 | `Sem perfil "…" no Brave` | Escolha outro perfil na aba Conexão e salve |
@@ -203,5 +203,5 @@ Não é preciso instalar nada, mas os testes do editor são pulados sem o Node.j
 de verdade também precisam do Playwright (`npm install -g playwright`, com o `NODE_PATH` apontando para a pasta global).
 Os testes usam uma pasta temporária e portas livres, então não mexem nos seus botões nem em um Deck aberto.
 
-A cada envio, o GitHub roda todos no Ubuntu e no Windows (`.github/workflows/testes.yml`). As máquinas dele não têm placa de
-som, celular, OBS nem player de música: nessas partes os testes só conferem que o Deck responde sem travar.
+A cada envio, o GitHub roda todos no Ubuntu e no Windows (`.github/workflows/testes.yml`). As máquinas dele não têm placa
+de som, celular, OBS nem player de música: nessas partes os testes só conferem que o Deck responde sem travar.
