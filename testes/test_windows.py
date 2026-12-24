@@ -1,6 +1,5 @@
 """Os módulos do Windows, com o Windows de verdade. São pulados no Linux."""
 import ctypes
-import json
 import os
 import subprocess
 import tempfile
@@ -89,8 +88,16 @@ class Windows(unittest.TestCase):
         threading.Thread(target=site.serve_forever, daemon=True).start()
         self.addCleanup(site.server_close)
         self.addCleanup(site.shutdown)
+        # Os navegadores usam a pasta de verdade, e não a que apoio.py põe no lugar dela.
+        dados = mock.patch.dict(os.environ, APPDATA=str(Path.home() / "AppData/Roaming"))
+        dados.start()
+        self.addCleanup(dados.stop)
+        # Sem este arquivo, o Chrome mostra as boas-vindas em vez do site na primeira vez.
+        chrome = Path(os.environ["LOCALAPPDATA"], "Google/Chrome/User Data")
+        chrome.mkdir(parents=True, exist_ok=True)
+        (chrome / "First Run").touch()
         achados = {Path(n["comando"][0]).stem.lower(): n["id"] for n in self.a.instalados()}
-        print("\nnavegadores:", achados, "padrão:", self.a.navegador_padrao())
+        self.assertTrue(self.a.navegador_padrao(), "não achou o navegador padrão")
         self.assertLessEqual({"chrome", "msedge", "firefox"}, set(achados))
 
         def abrir(caminho, em):
@@ -105,8 +112,7 @@ class Windows(unittest.TestCase):
                 fim = time.monotonic() + 20  # a lista de perfis é gravada um pouco depois de abrir
                 while not (perfis := navegadores.ler_perfis(self.navegador(programa))) and time.monotonic() < fim:
                     time.sleep(.5)
-                print(programa, json.dumps(perfis))
-                self.assertTrue(perfis, "nenhum perfil")
+                self.assertTrue(perfis, f"nenhum perfil em {self.navegador(programa)}")
                 abrir(f"/{programa}/perfil", {"id": achados[programa], "perfil": next(iter(perfis.values()))})
                 with self.assertRaisesRegex(Erro, "Sem perfil"):
                     self.a.abrir_navegador("", {"id": achados[programa], "perfil": "não existe"})
