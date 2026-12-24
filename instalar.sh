@@ -26,6 +26,7 @@ if [ -d "$pasta/codigo" ] && [ -d "$pasta/recursos" ]; then
     rm -f "$pasta/codigo/editor/$nome.py" "$pasta/codigo/editor/__pycache__/$nome".*.pyc
   done
   rm -f "$pasta/testes/test_catalogo.py" "$pasta/testes/test_documento.py" "$pasta/testes/test_editor_qt.py"
+  rm -f "$pasta/recursos/index.html"  # a página do celular foi para recursos/celular
   rmdir "$pasta/codigo/editor/__pycache__" "$pasta/codigo/editor" 2>/dev/null || true
   rmdir "$pasta/__pycache__" 2>/dev/null || true
 fi

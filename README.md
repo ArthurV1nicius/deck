@@ -142,7 +142,13 @@ codigo/               o que vale para os dois sistemas
   plataforma.py       escolhe entre os módulos do Linux e os do Windows
 codigo/linux/         o que fala com o Linux
 codigo/windows/       o mesmo, para o Windows
-recursos/             página do celular, ícones, botões padrão e modelos de tela
+recursos/             ícones, logos, botões padrão e modelos de tela
+recursos/celular/     a página do celular
+  base.js             conversa com o PC, avisos e imagens
+  botoes.js           toque, segurar, repetir e várias ações
+  telas.js            deslizar, pastas e montagem da grade
+  obs.js, som.js, pc.js, clima.js, spotify.js   um arquivo por tipo de painel
+  principal.js        liga as partes e repete as leituras
 recursos/editor/      a página do editor
   catalogo.js         ações oferecidas, nomes e ícones
   documento.js        telas, encaixe das peças e Desfazer
@@ -165,4 +171,4 @@ Não é preciso instalar nada, mas os testes do editor são pulados sem o Node.j
 verdade também precisa do Playwright (`npm install -g playwright`, com o `NODE_PATH` apontando para a pasta global). Os
 testes usam uma pasta temporária e portas livres, então não mexem nos seus botões nem em um Deck aberto.
 
-Eles não cobrem a página do celular no navegador, o cabo USB nem os módulos do Windows.
+Eles não cobrem um celular de verdade, o cabo USB nem os módulos do Windows.

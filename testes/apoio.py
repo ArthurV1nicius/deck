@@ -3,9 +3,11 @@
 Usa uma pasta de usuário temporária e portas livres. Os seus botões e um Deck aberto não são tocados.
 """
 import atexit
+import functools
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -30,6 +32,22 @@ sys.path[:0] = [str(CODIGO), str(CODIGO / ("windows" if WINDOWS else "linux"))]
 import config  # noqa: E402 - precisa das pastas acima
 
 config.preparar()
+
+
+NODE = shutil.which("node")
+
+
+@functools.lru_cache
+def tem_navegador():
+    """Se dá para testar as páginas em um navegador de verdade: Node.js com o Playwright."""
+    return bool(NODE) and not subprocess.run([NODE, "-e", "require('playwright')"], cwd=RAIZ, capture_output=True).returncode
+
+
+def rodar_navegador(roteiro, *args):
+    """Roda um roteiro desta pasta no navegador. Devolve o erro, ou "" se deu tudo certo."""
+    r = subprocess.run([NODE, str(RAIZ / "testes" / roteiro), *map(str, args)], capture_output=True, encoding="utf-8",
+                       timeout=120)
+    return r.returncode and (r.stdout[-1500:] + r.stderr[-3000:] or "falhou sem dizer o motivo") or ""
 
 
 def ambiente(pasta, **mais):

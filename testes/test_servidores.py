@@ -73,7 +73,8 @@ class Celular(unittest.TestCase):
 
     def test_paginas_abertas_sem_chave(self):
         self.assertIn(b"<title>Deck", self.pedir("/", chave="")[1])
-        self.assertEqual(self.pedir("/icones.js", chave="")[0], 200)
+        for caminho in servidor.PAGINA:
+            self.assertEqual(self.pedir(caminho, chave="")[0], 200, caminho)
         self.assertEqual(self.pedir("/../codigo/config.py")[0], 404)
 
     def test_o_celular_nao_ve_os_comandos(self):

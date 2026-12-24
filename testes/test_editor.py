@@ -1,7 +1,6 @@
 """A lógica do editor, que roda no navegador: ações oferecidas, encaixe das peças, telas e Desfazer. Precisa do Node.js."""
 import json
 import re
-import shutil
 import subprocess
 import unittest
 from pathlib import Path
@@ -12,7 +11,7 @@ import grade
 import programa
 from acoes_comum import ACOES, TECLAS, validar_acao, validar_passos
 
-NODE = shutil.which("node")
+NODE = apoio.NODE
 
 
 def ler(arq):

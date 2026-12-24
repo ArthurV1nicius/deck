@@ -1,0 +1,141 @@
+// Liga as partes: painéis, troca de tela sozinha, tela acesa e as leituras que se repetem.
+// Como montar cada painel e de onde vêm os dados dele.
+const PECAS = {spotify: [faixa, lerSpotify], obs: [painel, lerObs]};
+for (const k of ['volumes', 'volume']) PECAS[k] = [montarVolume, lerSom];
+PECAS.saidas = [montarSaidas, lerSom];
+for (const k in MEDIR) PECAS[k] = [montarMedidor, lerPc];
+PECAS.relogio = [montarRelogio];
+PECAS.clima = [montarClima, lerClima];
+// --- troca de tela conforme o programa em uso no PC ---
+let temFoco = false,
+  vezFoco = null,
+  dedos = 0,
+  ultimoToque = 0;
+for (const t of ['touchstart', 'touchend', 'touchcancel'])
+  document.addEventListener(
+    t,
+    e => {
+      dedos = e.touches.length;
+      ultimoToque = Date.now();
+    },
+    {passive: true}
+  );
+
+async function lerFoco() {
+  let d;
+  try {
+    d = await api('/api/foco');
+  } catch {
+    return;
+  }
+  if (d.vez === vezFoco) return;
+  // Trocar a tela embaixo do dedo faria apertar o botão errado: espera parar de tocar.
+  if (d.versao !== versao || dedos || Date.now() - ultimoToque < 1500) return;
+  vezFoco = d.vez;
+  if (d.tela == null) return;
+  abrirTela(d.tela);
+}
+
+// Mantém a tela do celular acesa. O navegador só permite pelo cabo (localhost) ou em https, e
+// solta o bloqueio quando a página sai da frente, por isso pede de novo ao voltar.
+let acesa = null;
+
+async function manterAcesa() {
+  if (document.hidden || acesa || !navigator.wakeLock) return;
+  try {
+    const w = await navigator.wakeLock.request('screen');
+    acesa = w;
+    w.onrelease = () => {
+      if (acesa === w) acesa = null;
+    };
+  } catch {}
+}
+
+manterAcesa();
+setInterval(manterAcesa, 15000);
+document.addEventListener('pointerup', manterAcesa);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    manterAcesa();
+    lerEstado();
+  }
+});
+
+main.addEventListener('scroll', marcar, {passive: true});
+let larg = 0;
+new ResizeObserver(() => {
+  const a = larg ? Math.round(main.scrollLeft / larg) : 0;
+  larg = main.clientWidth;
+  main.scrollLeft = a * larg;
+}).observe(main);
+cheia.onclick = async () => {
+  try {
+    if (document.fullscreenElement) return await document.exitFullscreen();
+    await document.documentElement.requestFullscreen();
+  } catch {
+    return avisar('Este navegador não permite tela cheia');
+  }
+  try {
+    await screen.orientation.lock('landscape');
+  } catch {}
+  if (!navigator.wakeLock) avisar('Neste endereço a tela pode apagar. Pelo cabo USB ela fica acesa');
+};
+
+let versao = '',
+  pagina = '';
+
+async function buscarBotoes() {
+  try {
+    const d = await api('/api/botoes'),
+      s = JSON.stringify(d.paginas);
+    if (offline) {
+      offline = false;
+      avisar('');
+    }
+    if (pagina && pagina !== d.pagina) return location.reload();
+    pagina = d.pagina;
+    if (s !== ultimo) {
+      ultimo = s;
+      desenhar(d.paginas);
+      lerEstado();
+    }
+    versao = d.versao;
+    temFoco = d.foco;
+  } catch (x) {
+    offline = true;
+    avisar(x.message, true);
+  }
+}
+
+(async () => {
+  for (;;) {
+    await buscarBotoes();
+    await dormir(4000);
+  }
+})();
+
+(async () => {
+  for (;;) {
+    if (temFoco && !document.hidden && !offline) await lerFoco();
+    await dormir(700);
+  }
+})();
+
+(async () => {
+  for (;;) {
+    if (!document.hidden && !offline && comEstado.length) await lerEstado();
+    await dormir(2000);
+  }
+})();
+
+(async () => {
+  for (;;) {
+    const tela = secaoAtual();
+    if (!document.hidden && !offline) {
+      const ler = new Set(tela?.ler);
+      if (Object.keys(pendente).length) ler.add(lerObs);
+      for (const f of ler) await f();
+    }
+    await dormir(1000);
+  }
+})();

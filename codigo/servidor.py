@@ -26,6 +26,14 @@ from obs_ws import ErroOBS
 from plataforma import WINDOWS, acoes, janela, sistema, som
 
 
+CELULAR = RECURSOS / "celular"
+# Arquivos da página do celular, que não têm nada do usuário. Tudo o mais pede a chave.
+PAGINA = {"/": (CELULAR / "index.html", "text/html"), "/estilo.css": (CELULAR / "estilo.css", "text/css"),
+          "/icones.js": (RECURSOS / "icones.js", "text/javascript"),
+          **{f"/{n}.js": (CELULAR / f"{n}.js", "text/javascript") for n in
+             ("base", "botoes", "telas", "obs", "som", "pc", "clima", "spotify", "principal")}}
+
+
 @functools.lru_cache(maxsize=None)
 def logos():
     """Logos de aplicativos: {nome curto: [título, desenho, cor]}."""
@@ -52,7 +60,7 @@ def tela_do_programa(paginas):
 
 def versao_pagina():
     """Muda quando a página do celular é atualizada, para ela se recarregar sozinha."""
-    dados = b"".join((RECURSOS / a).read_bytes() for a in ("index.html", "icones.js"))
+    dados = b"".join(arq.read_bytes() for arq, _ in PAGINA.values())
     return hashlib.sha256(dados).hexdigest()[:12]
 
 
@@ -146,10 +154,9 @@ class Celular(BaseHTTPRequestHandler):
         if HTTPS and self.path == "/deck.crt":
             return programa.responder(self, 200, certificado.para_instalar(), "application/x-x509-ca-cert",
                                       Content_Disposition='attachment; filename="deck.crt"')
-        if self.path == "/":
-            return self.responder(200, (RECURSOS / "index.html").read_bytes(), "text/html")
-        if self.path == "/icones.js":
-            return self.responder(200, (RECURSOS / "icones.js").read_bytes(), "text/javascript")
+        if self.path in PAGINA:
+            arq, tipo = PAGINA[self.path]
+            return programa.responder(self, 200, arq.read_bytes(), tipo, Content_Security_Policy=programa.PROTECAO)
         if not self.autorizado():
             return
         try:

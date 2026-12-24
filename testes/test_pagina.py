@@ -1,6 +1,5 @@
 """O editor usado como uma pessoa usaria, em um navegador de verdade. Precisa do Node.js com o Playwright."""
 import json
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -10,11 +9,8 @@ from pathlib import Path
 
 import apoio
 
-NODE, AQUI = shutil.which("node"), Path(__file__).resolve().parent
-TEM = bool(NODE) and subprocess.run([NODE, "-e", "require('playwright')"], cwd=AQUI, capture_output=True).returncode == 0
 
-
-@unittest.skipUnless(TEM and not apoio.WINDOWS, "falta o Playwright")
+@unittest.skipUnless(apoio.tem_navegador() and not apoio.WINDOWS, "falta o Playwright")
 class Pagina(unittest.TestCase):
     def test_uso_completo(self):
         with tempfile.TemporaryDirectory(prefix="deck-pagina-") as pasta:
@@ -31,9 +27,7 @@ class Pagina(unittest.TestCase):
                 fim = time.monotonic() + 5
                 while not (pasta / "link").exists() and time.monotonic() < fim:
                     time.sleep(.05)
-                r = subprocess.run([NODE, str(AQUI / "pagina.js"), (pasta / "link").read_text().strip(), str(pasta)],
-                                   capture_output=True, text=True, timeout=120)
-                self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-3000:])
+                self.assertEqual(apoio.rodar_navegador("pagina.js", (pasta / "link").read_text().strip(), pasta), "")
                 paginas = json.loads((pasta / "dados/deck/botoes.json").read_text(encoding="utf-8"))["paginas"]
                 self.assertEqual(paginas[0]["botoes"][0]["nome"], "Site")
             finally:
