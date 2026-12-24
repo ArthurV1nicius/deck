@@ -13,6 +13,7 @@ from concurrent.futures import Future
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import unquote
 
+import atualizar
 import celulares
 import certificado
 import clima
@@ -349,6 +350,8 @@ def main():
     if "--encerrar" in sys.argv[1:]:
         return programa.desligar_deck()
     config.preparar()
+    if "--trocar-versao" in sys.argv[1:]:
+        return atualizar.trocar_versao()
     if "--programa" in sys.argv[1:]:
         return programa.abrir()
     # --bandeja: como as versões com ícone ao lado do relógio se registravam no Windows.

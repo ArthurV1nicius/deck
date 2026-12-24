@@ -13,6 +13,7 @@ O celular só precisa de um navegador; não há aplicativo para instalar nele.
   Hyprland e no Windows).
 - **Sites** no navegador padrão ou em outro que você escolher, em um perfil específico se ele tiver mais de um.
 - **Editor** em uma aba do navegador do PC, para montar as telas arrastando as peças.
+- **Atualização** com um botão, que volta à versão anterior se a nova não abrir.
 
 ## Instalar no Linux
 
@@ -26,9 +27,7 @@ sh instalar.sh
 Isso liga o Deck junto com a sessão gráfica e o põe no menu de aplicativos. Para usar só o cabo, sem abrir nada na
 rede, rode `sh instalar.sh --usb`. O serviço guarda o caminho desta pasta: se mudá-la de lugar, instale de novo.
 
-Para atualizar, copie os arquivos novos por cima desta pasta e rode o `instalar.sh` outra vez. Ele tira o que sobrou da
-versão anterior, e os seus botões continuam como estão. Até a versão anterior o editor era uma janela em Qt, com um
-ícone ao lado do relógio; os dois não existem mais, e o Deck não precisa mais do `pyside6` nem do `qt6-svg`.
+Para atualizar, use o botão do editor: veja [Atualizar](#atualizar).
 
 Cada recurso usa um programa do sistema. Instale só os que quiser; a aba **Conexão** mostra o que falta.
 
@@ -76,6 +75,22 @@ Depois abra o editor. O Deck liga junto e passa a iniciar com o PC; dá para des
 ```bash
 python deck.py --programa
 ```
+
+## Atualizar
+
+Quando há versão nova, aparece **Atualizar o Deck…** no alto do editor. Ele mostra o que muda, baixa a versão do GitHub e
+reinicia o Deck. O celular volta sozinho em alguns segundos, e as suas telas não mudam.
+
+- Só é oferecida a versão da `main` que passou nos testes automáticos.
+- A versão nova é experimentada antes da troca. Se mesmo assim ela não abrir, a anterior volta sozinha.
+- A versão anterior fica guardada em `.atualizacao/anterior`, na pasta do Deck, até a próxima atualização. Se você mudou
+  algum arquivo do programa, a sua mudança está lá.
+- Na aba **Conexão**, em Versão do Deck, dá para procurar na hora e para desligar o aviso. Com ele desligado, o Deck só
+  fala com o GitHub quando você clica em **Procurar agora**.
+- Se a pasta for um clone do git, o botão atualiza pelo git. Ela precisa estar na `main` e sem mudanças por guardar.
+
+Para atualizar à mão, copie os arquivos novos por cima da pasta e rode o `instalar.sh` outra vez. No Windows, desligue o
+Deck antes e abra de novo depois. O `instalar.sh` também tira o que sobrou de versões antigas, como o editor em Qt.
 
 ## Conectar o celular
 
@@ -132,6 +147,7 @@ Em `~/.config/deck` no Linux e em `%APPDATA%\deck` no Windows.
 | `botoes.json` | Telas e botões, um botão por linha. Pode ser editado à mão |
 | `botoes.anterior.json` | Como estava antes do último salvamento |
 | `icones/` | Imagens escolhidas para os botões |
+| `atualizacao.json` | Se o editor avisa de versão nova e se a última atualização falhou |
 | `celulares.json` | Celulares conectados e o resumo da chave de cada um |
 | `.chave-programa` | Chave do editor |
 | `certificado/` | Certificado do https, criado neste PC |
@@ -149,8 +165,9 @@ Em `~/.config/deck` no Linux e em `%APPDATA%\deck` no Windows.
 - O endereço do editor sozinho não abre os seus botões. Ao abrir pelo menu, o Deck cria um código que vale uma vez e por
   um minuto; por isso, um favorito não funciona. Recarregar a aba funciona.
 - Pelo Wi-Fi a conexão é em https. Sem `openssl` (ou o pacote `cryptography`) ela cai para http, sem criptografia.
-- O Deck só usa a internet para a previsão do tempo (Open-Meteo), a capa do Spotify e, no Windows, para baixar o `adb`
-  quando você pede.
+- O Deck só usa a internet para a previsão do tempo (Open-Meteo), a capa do Spotify, para ver no GitHub se há versão nova
+  (dá para desligar) e, no Windows, para baixar o `adb` quando você pede.
+- Atualizar roda no seu PC o que está na `main` do repositório. Quem puder gravar nela pode mudar o seu Deck.
 
 ## Problemas comuns
 
@@ -187,6 +204,7 @@ codigo/               o que vale para os dois sistemas
   acoes_comum.py      ações que existem e as regras de cada uma
   navegadores.py      em qual navegador e perfil os sites abrem
   jogos.py            jogos instalados pela Steam e as capas deles
+  atualizar.py        baixa a versão nova do GitHub e troca os arquivos
   sequencia.py        botões com várias ações
   obs_ws.py           conversa com o OBS
   plataforma.py       escolhe entre os módulos do Linux e os do Windows

@@ -47,6 +47,9 @@ async function entrar() {
   listarJogos().then(refazer, () => {});
   vigiar();
   setInterval(vigiar, 4000);
+  if (sessionStorage.getItem('atualizado')) avisar('O Deck foi atualizado');
+  sessionStorage.removeItem('atualizado');
+  procurarVersao().catch(() => {});  // sem internet: pergunta na próxima vez
   setInterval(() => !arrasto && doc.pagina.botoes.some(b => b.painel === 'relogio') && desenharCelular(), 1000);
 }
 
@@ -709,6 +712,81 @@ function quando(segundos) {
       && {year: 'numeric'})});
 }
 
+// --- versão ---
+let versao = {}, procurando = false;
+
+const dia = data => new Date(data).toLocaleDateString('pt-BR', {day: 'numeric', month: 'long', year: 'numeric'});
+
+/** Pergunta ao GitHub se há versão nova. Sem agora, só se o aviso estiver ligado e já fizer algumas horas. */
+async function procurarVersao(agora = false) {
+  versao = await api('/api/procurar-versao', {agora}, 60000);
+  mostrarVersao();
+}
+
+function mostrarVersao() {
+  const {nova, avisar: ligado, falhou, teste} = versao;
+  // Quem testa uma versão fora da main, ou já viu a nova não abrir, não é chamado de novo: só vê na aba Conexão.
+  $('nova-versao').hidden = !nova || !ligado || teste || falhou === nova.para;
+  $('versao')?.replaceChildren(...secaoVersao());
+}
+
+function secaoVersao() {
+  const {nova, vista, falhou, motivo, teste, data} = versao;
+  const estado = procurando ? 'Procurando…' : nova ? falhou === nova.para
+    ? `A última tentativa de atualizar não deu certo, e o Deck ficou como estava. ${motivo}` : teste
+      ? 'Esta é uma versão de teste. Atualizar troca pela versão da main.' : nova.data ? `Há uma versão nova, de ${dia(nova.data)}.`
+        : 'Há uma versão nova.' : teste ? 'Esta é uma versão de teste, mais nova que a da main.' : vista ? 'É a mais nova.' : '';
+  return [el('h2', {}, 'Versão do Deck'), el('p', {}, data ? `Instalada: ${dia(data)}. ` : 'Não sei qual versão está instalada. ',
+    estado), el('div', {class: 'linha'}, nova && el('button', {class: 'forte', onclick: atualizarDeck}, 'Atualizar…'),
+    el('button', {disabled: procurando, onclick: async () => {
+      procurando = true;
+      mostrarVersao();
+      try { await procurarVersao(true) } catch (e) { avisar(e.message, true) }
+      procurando = false;
+      mostrarVersao();
+    }}, 'Procurar agora')),
+  interruptor('avisarVersao', 'Avisar quando houver versão nova', 'Ao abrir o editor, o Deck pergunta ao GitHub.', versao.avisar,
+    async ligar => {
+      try { versao = await api('/api/avisar-versao', {ligar}) } catch (e) { avisar(e.message, true) }
+      mostrarVersao();
+    })];
+}
+
+async function atualizarDeck() {
+  if (doc.sujo) return avisar('Salve as mudanças antes de atualizar', true);
+  const {para, mudancas} = versao.nova, mostra = mudancas.slice(0, 8);
+  if (!await abrirJanela('Atualizar o Deck?', 'pergunta', (d, fechar) => d.append(
+    ...mostra.length ? [el('p', {}, 'O que muda:'), el('ul', {class: 'mudancas'}, ...mostra.map(m => el('li', {}, m)),
+      mudancas.length > 8 && el('li', {}, `e mais ${mudancas.length - 8}`))] : [],
+    nota('O celular fica sem os botões por alguns segundos e volta sozinho. As suas telas não mudam.'),
+    rodape(cancelar(fechar), el('button', {class: 'forte', autofocus: true, onclick: () => fechar(true)}, 'Atualizar'))))) return;
+  const dizer = (...partes) => $('entrada').replaceChildren(...partes);
+  $('programa').hidden = true;
+  $('entrada').hidden = false;
+  dizer(el('p', {role: 'status'}, 'Baixando a versão nova…'));
+  const voltar = texto => { $('programa').hidden = false; $('entrada').hidden = true; avisar(texto, true) };
+  try { await api('/api/atualizar', {para}, 180000) } catch (e) { return voltar(e.message) }
+  dizer(el('p', {role: 'status'}, 'Reiniciando o Deck…'));
+  for (const fim = Date.now() + 100000; Date.now() < fim;) {
+    await new Promise(r => setTimeout(r, 700));
+    let d;
+    try { d = await api('/api/versao', undefined, 3000) } catch (e) {
+      if (e.codigo !== 404) continue;
+      d = {versao: para};  // uma versão de antes de existir a atualização
+    }
+    if (d.versao === para) {
+      sessionStorage.setItem('atualizado', 1);
+      return location.reload();
+    }
+    if (d.falhou === para) {
+      versao = {...versao, ...d, nova: versao.nova};
+      mostrarVersao();
+      return voltar(`O Deck voltou para a versão anterior. ${d.motivo}`);
+    }
+  }
+  dizer(el('p', {role: 'alert'}, `O Deck não respondeu depois de atualizar. Abra o Deck ${MENU()}.`));
+}
+
 const celularConectado = c => el('li', {}, el('div', {}, el('strong', {}, c.nome),
   nota(`${c.meio === 'usb' ? 'Pelo cabo' : 'Por Wi-Fi'}, ${quando(c.visto)}`)), el('span'),
 el('button', {'aria-label': `Remover ${c.nome}`, onclick: () => removerCelular(c)}, 'Remover'));
@@ -751,6 +829,7 @@ async function mostrarConexao() {
     d.celulares.length > 0 && nota('O mesmo celular aparece duas vezes se for usado pelo cabo e pelo Wi-Fi.')),
     el('section', {class: 'itens'}, el('h2', {}, 'O que o Deck usa'), el('ul', {}, ...d.itens.map(itemUsado)),
       verificar),
+    el('section', {class: 'itens', id: 'versao'}, ...secaoVersao()),
     el('section', {class: 'itens'}, el('h2', {}, 'Neste PC'),
       d.inicio !== null && interruptor('inicio', 'Ligar o Deck junto com o PC', '', d.inicio, mudarInicio),
       el('p', {}, el('button', {onclick: desligar}, 'Desligar o Deck')),
@@ -834,6 +913,7 @@ $('desfazer').onclick = () => doc.desfazer();
 $('nova-tela').onclick = novaTela;
 $('exportar').onclick = exportar;
 $('importar').onclick = importar;
+$('nova-versao').onclick = () => atualizarDeck();
 addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && arrasto) return largar();
   if (!(ev.ctrlKey || ev.metaKey) || ev.shiftKey || ev.altKey || document.querySelector('dialog')) return;

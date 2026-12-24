@@ -32,6 +32,7 @@ if [ -d "$pasta/codigo" ] && [ -d "$pasta/recursos" ]; then
 fi
 destino="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$destino"
+antes=$(systemctl --user is-enabled deck.service 2>/dev/null) || true
 cat > "$destino/deck.service" <<FIM
 [Unit]
 Description=Deck (celular como stream deck)
@@ -61,7 +62,10 @@ Icon=$pasta/recursos/deck.svg
 Categories=Utility;
 FIM
 systemctl --user daemon-reload
-systemctl --user enable deck.service
+# Quem já usava e desligou o início com o PC, na aba Conexão, continua com ele desligado.
+[ "$antes" = disabled ] || systemctl --user enable deck.service
+# Depois de falhar várias vezes seguidas, o sistema se recusa a ligar o serviço por um tempo. Começa a contar de novo.
+systemctl --user reset-failed deck.service 2>/dev/null || true
 systemctl --user restart deck.service
 echo "Pronto. Abra o Deck no menu de aplicativos: a aba Conexão liga o celular, e a aba Botões muda as telas."
 if ps -u "$(id -u)" -o args= | grep -F "$pasta/deck.py" | grep -q -e --bandeja -e --programa; then

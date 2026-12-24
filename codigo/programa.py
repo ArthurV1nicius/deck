@@ -25,6 +25,7 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
+import atualizar
 import celulares
 import clima
 import conexao
@@ -278,6 +279,8 @@ class Programa(BaseHTTPRequestHandler):
                 self.responder(200, ver_pasta(campo("caminho")))
             elif url.path == "/api/janelas":
                 self.responder(200, list(foco.recentes))
+            elif url.path == "/api/versao":
+                self.responder(200, atualizar.situacao())
             elif url.path == "/api/celular":
                 self.responder(200, {**conexao.situacao(), "celulares": celulares.versao})
             elif url.path == "/api/situacao":
@@ -344,6 +347,14 @@ class Programa(BaseHTTPRequestHandler):
             elif self.path == "/api/resolver":
                 acoes.resolver(corpo.get("qual"))
                 self.responder(200, {"ok": True})
+            elif self.path == "/api/procurar-versao":
+                self.responder(200, atualizar.procurar(corpo.get("agora") is True))
+            elif self.path == "/api/avisar-versao":
+                atualizar.mudar_aviso(corpo.get("ligar"))
+                self.responder(200, atualizar.situacao())
+            elif self.path == "/api/atualizar":
+                atualizar.atualizar(corpo.get("para"))
+                self.responder(200, {"ok": True})
             elif self.path == "/api/encerrar":
                 self.responder(200, {"ok": True})
                 threading.Timer(0.2, _sair).start()
@@ -365,6 +376,7 @@ def iniciar(link):
     """Liga o servidor do programa junto com o deck."""
     global CHAVE, link_wifi
     CHAVE, link_wifi = config.segredo(".chave-programa"), link
+    atualizar.instalada()  # lê agora: depois, os arquivos da pasta podem ser de outra versão
     try:
         servidor = Servidor(("127.0.0.1", PORTA), Programa)
     except OSError as e:
@@ -394,6 +406,14 @@ def pedir(url, corpo=None, espera=8):
 def ligar_deck():
     desligar_deck()  # se estiver aberto, a porta precisa ficar livre
     sessao.iniciar_servidor()
+
+
+def reiniciar(servico, opcoes):
+    """Liga de novo depois de uma atualização, do mesmo jeito que estava ligado."""
+    if servico:
+        return sessao.reinstalar(*opcoes)
+    desligar_deck()
+    sessao.iniciar_avulso(*opcoes)
 
 
 def desligar_deck():

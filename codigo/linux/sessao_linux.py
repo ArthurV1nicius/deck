@@ -1,10 +1,13 @@
 """Como o Deck se liga ao Linux: serviço do usuário, que também cuida do início com o PC."""
+import os
 import shutil
 import subprocess
 import sys
 
+from comum import consultar
 from config import RAIZ
 
+PYTHON = [sys.executable]
 VER_ERRO = "Para ver o erro, rode no terminal:\njournalctl --user -u deck -n 20"
 
 
@@ -25,13 +28,28 @@ def _tem_servico():
     return _systemctl("cat", "deck.service")
 
 
+def e_o_servico():
+    """Se quem ligou este processo foi o serviço, e não alguém no terminal."""
+    return consultar("systemctl", "--user", "show", "-P", "MainPID", "deck.service") == f"{os.getpid()}\n"
+
+
 # --- servidor ---
 def iniciar_servidor():
     if _tem_servico():
         _systemctl("restart", "deck.service")
     else:
-        subprocess.Popen([sys.executable, str(RAIZ / "deck.py"), "--usb"], start_new_session=True,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        iniciar_avulso("--usb")
+
+
+def iniciar_avulso(*opcoes):
+    """Liga o servidor sem usar o serviço."""
+    subprocess.Popen([*PYTHON, str(RAIZ / "deck.py"), *opcoes], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def reinstalar(*opcoes):
+    """Reinicia o serviço depois de trocar os arquivos. O instalar.sh também renova o serviço e o atalho do menu."""
+    subprocess.run(["sh", str(RAIZ / "instalar.sh"), *opcoes], stdin=subprocess.DEVNULL, timeout=60)
 
 
 def parar_servico():

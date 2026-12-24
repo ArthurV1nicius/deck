@@ -5,9 +5,12 @@ const ler = () => JSON.parse(fs.readFileSync(arquivo, 'utf8'));
 
 (async () => {
   const navegador = await chromium.launch(), erros = [];
+  // No lugar do GitHub: os testes não usam a internet.
+  const versao = {versao: 'a'.repeat(40), data: '2026-12-20T12:00:00Z', avisar: true, falhou: null, motivo: '', vista: true, nova: null};
   const nova = async () => {
     const p = await (await navegador.newContext({viewport: {width: 1280, height: 800}})).newPage();
     p.setDefaultTimeout(8000);
+    await p.route('**/api/procurar-versao', r => r.fulfill({json: versao}));
     p.on('pageerror', e => erros.push(e.stack));
     p.on('console', m => /Content Security Policy/.test(m.text()) && erros.push(m.text()));
     return p;
@@ -335,6 +338,52 @@ const ler = () => JSON.parse(fs.readFileSync(arquivo, 'utf8'));
     assert.notEqual(ler().paginas[0].nome, 'Minha');
     await janela().getByRole('button', {name: 'Carregar o que está no arquivo'}).click();
     await p.locator('[data-tela="1"]', {hasText: 'De fora'}).waitFor();
+  });
+
+  await etapa('versão nova', async () => {
+    const chamar = p.locator('#nova-versao'), para = 'b'.repeat(40), secao = p.locator('#versao');
+    const procurar = () => p.getByRole('button', {name: 'Procurar agora'}).click();
+    const atualizar = async () => {
+      await secao.getByRole('button', {name: 'Atualizar…'}).click();
+      await janela().getByRole('button', {name: 'Atualizar'}).click();
+    };
+    await p.locator('#aba-conexao').click();
+    await secao.getByText('Instalada: 20 de dezembro de 2026. É a mais nova.').waitFor();
+    assert.ok(await chamar.isHidden());
+    versao.nova = {para, data: '2026-12-24T12:00:00Z', mudancas: ['Uma <b>novidade</b>', ...Array(9).fill('Outra')]};
+    await procurar();
+    await secao.getByText('Há uma versão nova, de 24 de dezembro de 2026.').waitFor();
+    await chamar.click();
+    await janela().getByText('Uma <b>novidade</b>').waitFor();
+    await janela().getByText('e mais 2').waitFor();
+    await janela().getByRole('button', {name: 'Cancelar'}).click();
+
+    // Recusada antes da troca: nada muda.
+    await p.route('**/api/atualizar', r => r.fulfill({status: 400, json: {erro: 'Falta um pacote neste PC'}}));
+    await atualizar();
+    await aviso('Falta um pacote neste PC');
+    assert.ok(await p.locator('#programa').isVisible());
+
+    // Trocou, não abriu e voltou: conta o que houve e não chama de novo para a mesma versão.
+    let pedidos = 0;
+    await p.route('**/api/atualizar', r => { assert.equal(r.request().postDataJSON().para, para); r.fulfill({json: {ok: true}}) });
+    await p.route('**/api/versao', r => ++pedidos < 2 ? r.abort() : r.fulfill({json: {...versao, falhou: para, motivo: 'Ela não abriu'}}));
+    await atualizar();
+    await aviso('voltou para a versão anterior. Ela não abriu');
+    await secao.getByText('não deu certo').waitFor();
+    assert.ok(await chamar.isHidden());
+
+    // Deu certo: a página se recarrega sozinha.
+    await p.route('**/api/versao', r => r.fulfill({json: {...versao, versao: para}}));
+    await atualizar();
+    versao.nova = null;
+    await aviso('O Deck foi atualizado');
+    assert.ok(await p.locator('#programa').isVisible() && await chamar.isHidden());
+
+    await p.locator('#aba-conexao').click();
+    await secao.getByLabel('Avisar quando houver versão nova').click();
+    const anotado = path.join(pasta, 'dados', 'deck', 'atualizacao.json');
+    await espera(() => fs.existsSync(anotado) && JSON.parse(fs.readFileSync(anotado, 'utf8')).avisar, false);
   });
 
   await etapa('conexão e desligar', async () => {

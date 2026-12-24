@@ -19,9 +19,12 @@ def _programa():
     return str(sem_terminal if sem_terminal.is_file() else sys.executable)
 
 
+# -E e -s: outro Python instalado no PC não interfere no do Deck.
+PYTHON = [_programa(), "-E", "-s", "-X", "utf8"]
+
+
 def _comando(*args):
-    # -E e -s: outro Python instalado no PC não interfere no do Deck.
-    return [_programa(), "-E", "-s", "-X", "utf8", str(RAIZ / "deck.py"), *args]
+    return [*PYTHON, str(RAIZ / "deck.py"), *args]
 
 
 def avisar(texto):
@@ -29,11 +32,18 @@ def avisar(texto):
 
 
 # --- servidor ---
-def iniciar_servidor():
+def iniciar_servidor(*opcoes):
     DADOS.mkdir(parents=True, exist_ok=True)
     with open(REGISTRO, "wb") as registro:
-        subprocess.Popen(_comando(), stdin=subprocess.DEVNULL, stdout=registro, stderr=registro, cwd=RAIZ,
+        subprocess.Popen(_comando(*opcoes), stdin=subprocess.DEVNULL, stdout=registro, stderr=registro, cwd=RAIZ,
                          **SEM_JANELA)
+
+
+iniciar_avulso = iniciar_servidor
+
+
+def e_o_servico():
+    return False
 
 
 def parar_servico():
