@@ -25,6 +25,7 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
+import celulares
 import clima
 import conexao
 import config
@@ -264,12 +265,12 @@ class Programa(BaseHTTPRequestHandler):
             elif url.path == "/api/janelas":
                 self.responder(200, list(foco.recentes))
             elif url.path == "/api/celular":
-                self.responder(200, conexao.situacao())
+                self.responder(200, {**conexao.situacao(), "celulares": celulares.versao})
             elif url.path == "/api/situacao":
                 link = link_wifi()
                 instalar = link.split("#")[0] + "certificado" if link and link.startswith("https:") else None
                 self.responder(200, {**acoes.diagnostico(), "link": link, "qr": qr_wifi(link),
-                                     "inicio": sessao.inicio_ligado(),
+                                     "inicio": sessao.inicio_ligado(), "celulares": celulares.listar(),
                                      "certificado": instalar and {"link": instalar, "qr": qr_wifi(instalar)}})
             else:
                 self.responder(404, {"erro": "Não encontrado"})
@@ -323,6 +324,9 @@ class Programa(BaseHTTPRequestHandler):
             elif self.path == "/api/inicio":
                 sessao.mudar_inicio(bool(corpo.get("ligar")))
                 self.responder(200, {"ligado": sessao.inicio_ligado()})
+            elif self.path == "/api/remover-celular":
+                celulares.remover(str(corpo.get("id", "")))
+                self.responder(200, {"ok": True})
             elif self.path == "/api/resolver":
                 acoes.resolver(corpo.get("qual"))
                 self.responder(200, {"ok": True})

@@ -5,15 +5,14 @@ const FOLGA = 14,
   rodape = $('footer'),
   cheia = $('#cheia');
 const dormir = ms => new Promise(r => setTimeout(r, ms));
-let chave = location.hash.slice(1),
+let chave = '',
   ultimo = '',
   relogio,
   offline = false,
   estado = {},
   comEstado = [];
-try {
-  chave ? (localStorage.chave = chave) : (chave = localStorage.chave || '');
-} catch {}
+// O código lido de novo com a página aberta só muda o fim do endereço, sem recarregar.
+addEventListener('hashchange', () => location.reload());
 
 function avisar(t, fixo, bom) {
   clearTimeout(relogio);
@@ -36,6 +35,43 @@ async function api(url, method = 'GET', extra = {}) {
   const d = await r.json();
   if (!r.ok) throw Object.assign(Error(d.erro), {codigo: r.status});
   return d;
+}
+
+/** Modelo do celular, para reconhecê-lo na aba Conexão. Nem todo navegador informa. */
+async function modelo() {
+  try {
+    return (await navigator.userAgentData.getHighEntropyValues(['model'])).model || '';
+  } catch {
+    return '';
+  }
+}
+
+/** Troca o convite do link pela chave deste celular, que fica guardada nele. Quem já tem chave continua com ela. */
+async function entrar() {
+  let guardada = '';
+  try {
+    guardada = localStorage.chave || '';
+  } catch {}
+  const aparelho = encodeURIComponent(await modelo());
+  for (const c of new Set([guardada, location.hash.slice(1)])) {
+    if (!c) continue;
+    chave = c;
+    try {
+      chave = (await api('/conectar', 'POST', {'X-Aparelho': aparelho})).chave;
+    } catch (x) {
+      if (x.codigo === 401) continue;
+      throw x;
+    }
+    let fim = location.pathname;
+    try {
+      localStorage.chave = chave;
+    } catch {
+      fim = '#' + chave; // sem onde guardar, a chave fica no endereço para a página poder ser recarregada
+    }
+    history.replaceState(null, '', fim);
+    return;
+  }
+  chave = ''; // o servidor responde como conectar
 }
 
 // Ícones em imagem, enviados pelo programa do PC.

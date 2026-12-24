@@ -1,6 +1,7 @@
-// Usado por test_celular.py, que monta as telas. Argumentos: endereço do Deck e a pasta temporária do teste.
+// Usado por test_celular.py, que monta as telas.
+// Argumentos: endereço do Deck, a pasta temporária do teste, o link com o convite e o endereço do editor.
 const {chromium} = require('playwright'), assert = require('assert/strict'), fs = require('fs'), path = require('path');
-const [url, pasta] = process.argv.slice(2), CHAVE = '#chave-de-teste';
+const [url, pasta, link, editor] = process.argv.slice(2);
 const arquivo = path.join(pasta, 'dados', 'deck', 'botoes.json');
 /** Quantas vezes o PC rodou o comando de um botão. */
 const vezes = nome => {
@@ -51,14 +52,36 @@ const vezes = nome => {
 
   await etapa('chave', async () => {
     await p.goto(url);
-    await aviso('Abra pelo link');
+    await aviso('não está conectado');
     assert.equal(await p.locator('.b').count(), 0);
-    await p.goto(url + CHAVE);
-    await p.reload();
+    await p.goto(link);  // com a página já aberta, só o fim do endereço muda
     await botao('toque').waitFor();
+    assert.equal(p.url(), url, 'o convite sai do endereço');
     await p.goto(url);  // o celular guarda a chave: depois da primeira vez, o endereço basta
     await botao('toque').waitFor();
     assert.equal(await p.locator('footer .p:not([hidden])').count(), 4, 'a pasta não aparece ao deslizar');
+  });
+
+  await etapa('outro celular', async () => {
+    const outro = await (await navegador.newContext({hasTouch: true, isMobile: true})).newPage();
+    outro.setDefaultTimeout(8000);
+    const chaveEditor = fs.readFileSync(path.join(pasta, 'dados', 'deck', '.chave-programa'), 'utf8').trim();
+    const pedir = async (caminho, corpo) => (await fetch(editor + caminho, {method: corpo ? 'POST' : 'GET',
+      headers: {'X-Token': chaveEditor}, body: corpo && JSON.stringify(corpo)})).json();
+    const recusado = () => outro.locator('#aviso', {hasText: 'não está conectado'}).waitFor();
+    await outro.goto(link);
+    await recusado();
+    const [primeiro] = (await pedir('/api/situacao')).celulares;
+    await outro.goto(url + '#chave-antiga');  // conectado desde antes de cada um ter a sua
+    await outro.locator('.b').first().waitFor();
+    assert.notEqual(await outro.evaluate(() => localStorage.chave), 'chave-antiga');
+    const {celulares} = await pedir('/api/situacao');
+    assert.equal(celulares.length, 2);
+    await pedir('/api/remover-celular', {id: celulares.find(c => c.id !== primeiro.id).id});
+    await recusado();
+    await outro.goto(url + '#chave-antiga');
+    await recusado();
+    await outro.context().close();  // o primeiro continua: as próximas etapas usam ele
   });
 
   await etapa('toque, segurar e repetir', async () => {
@@ -146,7 +169,7 @@ const vezes = nome => {
   });
 
   await etapa('troca de tela conforme o programa em uso', async () => {
-    const {versao} = await (await fetch(url + 'api/foco', {headers: {'X-Token': CHAVE.slice(1)}})).json();
+    const {versao} = await (await fetch(url + 'api/foco', {headers: {'X-Token': await p.evaluate(() => chave)}})).json();
     let vez = 100;
     await p.route('**/api/foco', r => r.fulfill({json: {vez, versao, tela: 1}}));
     await espera(tela, 'Música');

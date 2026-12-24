@@ -63,8 +63,8 @@ FIM
 systemctl --user daemon-reload
 systemctl --user enable deck.service
 systemctl --user restart deck.service
-echo "Pronto. Para mudar os botões, abra o Deck no menu de aplicativos."
+echo "Pronto. Abra o Deck no menu de aplicativos: a aba Conexão liga o celular, e a aba Botões muda as telas."
 if ps -u "$(id -u)" -o args= | grep -F "$pasta/deck.py" | grep -q -e --bandeja -e --programa; then
   echo "O ícone antigo ao lado do relógio some quando você sair da sessão."
 fi
-echo "Para ver o link: journalctl --user -u deck -n 30 --no-pager -o cat"
+echo "Se ele não abrir: journalctl --user -u deck -n 30 --no-pager -o cat"

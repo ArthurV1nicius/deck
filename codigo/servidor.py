@@ -1,7 +1,6 @@
 """Servidor que o celular acessa e ponto de partida do Deck. Usa só a biblioteca padrão."""
 import functools
 import hashlib
-import hmac
 import json
 import re
 import shutil
@@ -13,6 +12,7 @@ import threading
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import unquote
 
+import celulares
 import certificado
 import clima
 import conexao
@@ -21,7 +21,7 @@ import foco
 import programa
 import sequencia
 from conexao import PORTA
-from config import RAIZ, RECURSOS, Erro
+from config import RECURSOS, Erro
 from obs_ws import ErroOBS
 from plataforma import WINDOWS, acoes, janela, sistema, som
 
@@ -94,6 +94,17 @@ def aparencia(b, paginas):
     return v
 
 
+def nome_do_aparelho(cabecalhos, meio):
+    """Como o celular aparece na aba Conexão. A página informa o modelo quando o navegador deixa."""
+    navegador = cabecalhos.get("User-Agent", "")
+    android = re.search(r"Android [\d.]+; ([^;)]+)", navegador)
+    nomes = [unquote(cabecalhos.get("X-Aparelho", "")), conexao.modelo_no_cabo() if meio == "usb" else "",
+             android[1] if android and android[1] != "K" else "",  # K: o navegador escondeu o modelo
+             *(n for n in ("iPhone", "iPad") if n in navegador), "Celular" if "Mobile" in navegador else "Navegador"]
+    limpos = (re.sub(r"[^\w .()+-]", "", n).strip()[:40] for n in nomes)
+    return next(n for n in limpos if n)
+
+
 # Página que leva do endereço antigo, em http, para o novo. A chave guardada vai junto, sem passar pela rede.
 IR_PARA_HTTPS = b"""<!doctype html><meta charset="utf-8"><title>Deck</title><script>
 let c=location.hash.slice(1);try{c=c||localStorage.chave||''}catch{}
@@ -139,12 +150,30 @@ class Celular(BaseHTTPRequestHandler):
     def responder(self, codigo, corpo, tipo="application/json"):
         programa.responder(self, codigo, corpo, tipo)
 
+    def meio(self):
+        return "usb" if self.client_address[0] == "127.0.0.1" else "wifi"
+
     def autorizado(self):
-        if hmac.compare_digest(self.headers.get("X-Token", "").encode(), TOKEN.encode()):
-            conexao.registrar_acesso(self.client_address[0])
+        chave = self.headers.get("X-Token", "")
+        if celular := celulares.quem(chave):
+            conexao.registrar_acesso(self.client_address[0], celular["nome"])
             return True
-        self.responder(401, {"erro": "Abra pelo link com a chave que o PC mostra"})
+        if self.path == "/api/botoes" and celulares.e_antiga(chave):
+            # Página aberta desde antes da atualização: ela se recarrega e troca a chave antiga por uma só dela.
+            self.responder(200, {"versao": "", "pagina": "chave", "foco": False, "paginas": []})
+        else:
+            self.responder(401, {"erro": "Este celular não está conectado. No PC, abra o Deck e leia o código da aba Conexão"})
         return False
+
+    def conectar(self):
+        try:
+            chave = celulares.conectar(self.headers.get("X-Token", ""), nome_do_aparelho(self.headers, self.meio()),
+                                       self.meio())
+        except OSError as e:
+            return self.responder(500, {"erro": f"O PC não conseguiu guardar a chave deste celular: {e}"})
+        if chave:
+            return self.responder(200, {"chave": chave})
+        self.responder(401, {"erro": "Este código já foi usado"})
 
     def do_GET(self):
         if self.tratar_http():
@@ -215,6 +244,8 @@ class Celular(BaseHTTPRequestHandler):
             self.close_connection = True  # nenhum pedido do celular tem corpo; o resto não seria lido
         if self.tratar_http():
             return
+        if self.path == "/conectar":
+            return self.conectar()
         if not self.autorizado():
             return
         try:
@@ -262,7 +293,7 @@ class CelularSeguro(Celular):
 
 
 def main():
-    global TOKEN, HTTPS
+    global HTTPS
     if "--encerrar" in sys.argv[1:]:
         return programa.desligar_deck()
     config.preparar()
@@ -271,15 +302,15 @@ def main():
     # --bandeja: como as versões com ícone ao lado do relógio se registravam no Windows.
     if "--iniciar" in sys.argv[1:] or "--bandeja" in sys.argv[1:]:
         return programa.ligar_se_parado()
-    TOKEN = config.segredo(".token", antigo=RAIZ / ".token")
     so_usb = "--usb" in sys.argv[1:]
     # Com --usb o servidor só escuta no próprio PC: nada fica exposto na rede.
     servidor = ServidorCelular(("127.0.0.1" if so_usb else "0.0.0.0", PORTA), Celular)
-    link_usb = f"http://localhost:{PORTA}/#{TOKEN}"
+    link_usb = lambda: f"http://localhost:{PORTA}/#{celulares.convite('usb')}"
     HTTPS = not so_usb and certificado.preparar()
-    link_wifi = lambda: None if so_usb else f"http{'s' if HTTPS else ''}://{conexao.ip_local()}:{PORTA}/#{TOKEN}"
+    link_wifi = lambda: None if so_usb else (f"http{'s' if HTTPS else ''}://{conexao.ip_local()}:{PORTA}/"
+                                             f"#{celulares.convite('wifi')}")
     if conexao.achar_adb() or WINDOWS:  # no Windows o adb pode ser baixado depois, pela aba Conexão
-        print(f"\nPelo cabo USB (abre sozinho no celular):\n\n  {link_usb}\n", flush=True)
+        print(f"\nPelo cabo USB (abre sozinho no celular):\n\n  {link_usb()}\n", flush=True)
         threading.Thread(target=conexao.vigiar_usb, args=(link_usb,), daemon=True).start()
     elif so_usb:
         print("Para usar o cabo, instale o adb: sudo pacman -S android-tools", flush=True)

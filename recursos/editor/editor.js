@@ -75,6 +75,8 @@ async function vigiar() {
     estado = d.aberto ? 'ok' : 'sem';
     texto = d.modo === 'autorizar' ? 'Autorize o PC na tela do celular' : !d.modo ? 'Nenhum celular conectado'
       : d.aberto ? `${nome} conectado ${meio}` : `${nome} ${meio}, com a página fechada`;
+    // Um celular acabou de usar o código que está na tela: mostra o próximo e a lista nova.
+    if (celularesVistos !== d.celulares && !$('conexao').hidden && !document.querySelector('dialog')) mostrarConexao();
   } catch { /* fica como parado */ }
   if ($('estado').textContent !== texto) $('estado').textContent = texto;
   $('estado').className = estado;
@@ -688,6 +690,29 @@ function opcoesPassos(b) {
 }
 
 // --- conexão ---
+let celularesVistos = null;  // muda quando um celular entra ou sai
+
+/** Quando o celular foi usado: agora, a hora de hoje ou o dia. */
+function quando(segundos) {
+  const d = new Date(segundos * 1000), hoje = new Date();
+  if (hoje - d < 60000) return 'em uso agora';
+  return d.toDateString() === hoje.toDateString()
+    ? 'usado hoje às ' + d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})
+    : 'usado em ' + d.toLocaleDateString('pt-BR', {day: 'numeric', month: 'long', ...(d.getFullYear() !== hoje.getFullYear()
+      && {year: 'numeric'})});
+}
+
+const celularConectado = c => el('li', {}, el('div', {}, el('strong', {}, c.nome),
+  nota(`${c.meio === 'usb' ? 'Pelo cabo' : 'Por Wi-Fi'}, ${quando(c.visto)}`)), el('span'),
+el('button', {'aria-label': `Remover ${c.nome}`, onclick: () => removerCelular(c)}, 'Remover'));
+
+async function removerCelular(c) {
+  if (!await perguntar(`Remover ${c.nome}?`, 'Ele deixa de acionar os botões na hora. Para voltar, precisa ler um código novo. '
+    + 'Os outros celulares da lista continuam funcionando.', {sim: 'Remover'})) return;
+  try { await api('/api/remover-celular', {id: c.id}); avisar(`${c.nome} foi removido`) } catch (e) { avisar(e.message, true) }
+  mostrarConexao();
+}
+
 const qrCode = (svg, lado) => el('img', {src: 'data:image/svg+xml,' + encodeURIComponent(svg), alt: 'Código QR', width: lado,
   height: lado, class: 'qr'});
 
@@ -699,6 +724,7 @@ async function mostrarConexao() {
     return c.replaceChildren(el('p', {class: 'espera'}, e.message),
       el('p', {class: 'espera'}, el('button', {onclick: mostrarConexao}, 'Tentar de novo')));
   }
+  celularesVistos = cel.celulares;
   const [titulo, texto] = {usb: [`${cel.modelo} conectado`, cel.aberto ? 'O Deck está aberto no celular.'
     : 'O Deck não está aberto no celular.'],
   autorizar: ['Falta autorizar', 'Desbloqueie o celular e toque em Permitir depuração USB.']}[cel.modo]
@@ -712,6 +738,9 @@ async function mostrarConexao() {
     el('section', {}, el('h2', {}, 'Wi-Fi'), ...conexaoWifi(d)),
     el('section', {}, el('h2', {}, 'Cabo USB'), el('p', {}, el('strong', {}, titulo)), el('p', {}, texto),
       nota('É a conexão mais estável, e a tela do celular fica acesa.')),
+    el('section', {class: 'itens', id: 'celulares'}, el('h2', {}, 'Celulares conectados'), d.celulares.length
+      ? el('ul', {}, ...d.celulares.map(celularConectado)) : nota('Nenhum ainda. Leia o código do Wi-Fi ou ligue o cabo.'),
+    d.celulares.length > 0 && nota('O mesmo celular aparece duas vezes se for usado pelo cabo e pelo Wi-Fi.')),
     el('section', {class: 'itens'}, el('h2', {}, 'O que o Deck usa'), el('ul', {}, ...d.itens.map(i => itemUsado(i, d))),
       verificar),
     el('section', {class: 'itens'}, el('h2', {}, 'Neste PC'),
@@ -726,7 +755,7 @@ function conexaoWifi(d) {
   const cert = d.certificado;
   return [el('div', {class: 'wifi'}, el('div', {},
     el('p', {}, 'Leia o código com a câmera do celular. Os dois precisam estar na mesma rede.'),
-    nota('Não compartilhe este código: ele dá acesso aos botões.'),
+    nota('Vale para um celular só; depois de usado, aparece outro. Não o compartilhe: ele dá acesso aos botões.'),
     PC.windows && nota('Se a página não abrir no celular, permita o Python no Firewall do Windows.'),
     nota(cert ? 'Se o celular avisar que a conexão não é particular, toque em Avançado e em Ir para o site. É normal: o '
       + 'certificado foi criado por este PC.' : 'Sem https a conexão não é criptografada e a tela do celular pode apagar. '

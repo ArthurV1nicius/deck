@@ -89,14 +89,18 @@ Em `~/.config/deck` no Linux e em `%APPDATA%\deck` no Windows.
 | `botoes.json` | Telas e botões, um botão por linha. Pode ser editado à mão |
 | `botoes.anterior.json` | Como estava antes do último salvamento |
 | `icones/` | Imagens escolhidas para os botões |
-| `.token` | Chave do celular, que vai no link e no código QR |
+| `celulares.json` | Celulares conectados e o resumo da chave de cada um |
 | `.chave-programa` | Chave do editor |
 | `certificado/` | Certificado do https, criado neste PC |
 
 ## Segurança
 
-- Quem tem o link ou o código QR pode acionar os seus botões. **Não compartilhe nenhum dos dois.** Para trocar a chave,
-  apague `.token`, reinicie o Deck e leia o código de novo.
+- Quem tem o link ou o código QR pode acionar os seus botões. **Não compartilhe nenhum dos dois.** Cada código vale para
+  um celular só; depois de usado, aparece outro.
+- Cada celular tem a própria chave. Perdeu um? Na aba **Conexão**, em Celulares conectados, clique em **Remover**: ele
+  para de funcionar na hora, e os outros continuam.
+- Até a versão anterior todos usavam a mesma chave. Cada celular troca a dele sozinho ao abrir o Deck. Depois da primeira
+  remoção a chave antiga deixa de valer, e quem ainda não tinha trocado precisa ler o código de novo.
 - O celular aciona botões que já existem, mas não cria nem edita, e não recebe os comandos deles.
 - Só o editor edita. Ele usa outra porta, que só atende o próprio PC, e outra chave.
 - O endereço do editor sozinho não abre os seus botões. Ao abrir pelo menu, o Deck cria um código que vale uma vez e por
@@ -135,6 +139,7 @@ codigo/               o que vale para os dois sistemas
   servidor.py         servidor do celular e ponto de partida
   programa.py         servidor do editor e conferência do que é salvo
   config.py           botões e chaves na pasta do usuário
+  celulares.py        a chave de cada celular
   grade.py            posição e tamanho das peças (10 colunas por 6 linhas)
   acoes_comum.py      ações que existem e as regras de cada uma
   sequencia.py        botões com várias ações

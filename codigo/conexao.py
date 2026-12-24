@@ -23,17 +23,24 @@ def ip_local():
 
 ultimo_acesso_usb = 0.0  # último pedido vindo de localhost (o túnel USB chega assim)
 ultimo_acesso_wifi = 0.0
+nome_wifi = ""  # do último celular visto no Wi-Fi
 aparelhos = {}  # {serial: estado}, como o adb informa
 modelos = {}  # {serial: modelo}
 _iniciado = None  # adb que já foi iniciado
 
 
-def registrar_acesso(ip):
-    global ultimo_acesso_usb, ultimo_acesso_wifi
+def modelo_no_cabo():
+    """Modelo do celular ligado pelo cabo, ou "" se não houver um só."""
+    ligados = [modelos.get(serial, "") for serial, estado in aparelhos.items() if estado == "device"]
+    return ligados[0] if len(ligados) == 1 else ""
+
+
+def registrar_acesso(ip, nome=""):
+    global ultimo_acesso_usb, ultimo_acesso_wifi, nome_wifi
     if ip == "127.0.0.1":
         ultimo_acesso_usb = time.monotonic()
     else:
-        ultimo_acesso_wifi = time.monotonic()
+        ultimo_acesso_wifi, nome_wifi = time.monotonic(), nome
 
 
 def situacao():
@@ -45,7 +52,7 @@ def situacao():
             return {"modo": "usb", "modelo": modelos.get(serial) or "Celular",
                     "aberto": recente(ultimo_acesso_usb)}
     if recente(ultimo_acesso_wifi):
-        return {"modo": "wifi", "modelo": "Celular", "aberto": True}
+        return {"modo": "wifi", "modelo": nome_wifi or "Celular", "aberto": True}
     if any(e == "unauthorized" for e in aparelhos.values()):
         return {"modo": "autorizar", "modelo": "", "aberto": False}
     return {"modo": "", "modelo": "", "aberto": False}
@@ -71,7 +78,7 @@ def adb(*args):
 
 
 def ligar_usb(serial, link):
-    """Cria o túnel USB, se ainda não existir, e abre a página no celular."""
+    """Cria o túnel USB, se ainda não existir, e abre a página no celular. link(): o endereço com um convite."""
     porta = f"tcp:{PORTA}"
     if porta in adb("-s", serial, "reverse", "--list").stdout.split():
         return
@@ -85,7 +92,7 @@ def ligar_usb(serial, link):
     time.sleep(6)
     if ultimo_acesso_usb < inicio:
         adb("-s", serial, "shell",
-            f"am start -a android.intent.action.VIEW -d '{link}'")
+            f"am start -a android.intent.action.VIEW -d '{link()}'")
 
 
 def vigiar_usb(link):

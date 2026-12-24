@@ -12,6 +12,7 @@ from unittest import mock
 from urllib.parse import quote
 
 import apoio
+import celulares
 import certificado
 import config
 import programa
@@ -42,7 +43,8 @@ def pedir(porta, caminho, metodo="GET", corpo=None, https=False, **cabecalhos):
 class Celular(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        servidor.TOKEN, servidor.HTTPS = "chave-certa", False
+        servidor.HTTPS = False
+        cls.chave = celulares.conectar(celulares.convite("wifi"), "Teste", "wifi")
         cls.s = servidor.ServidorCelular(("127.0.0.1", 0), servidor.Celular)
         cls.porta = cls.s.server_address[1]
         threading.Thread(target=cls.s.serve_forever, daemon=True).start()
@@ -56,15 +58,16 @@ class Celular(unittest.TestCase):
         self.versao = config.salvar(telas(botao(comando=SEGREDO), botao(2, tela="t2"), botao(
             4, passos=[{"obs": "live", "modo": "ligar"}])) | {"perfil_brave": ""}, None)
 
-    def pedir(self, caminho, metodo="GET", chave="chave-certa", **k):
-        return pedir(self.porta, caminho, metodo, X_Token=chave, **k)
+    def pedir(self, caminho, metodo="GET", chave=None, **k):
+        return pedir(self.porta, caminho, metodo, X_Token=self.chave if chave is None else chave, **k)
 
     def apertar(self, n=0, versao=None, **k):
         return self.pedir(f"/apertar/0/{n}", "POST", X_Versao=versao or self.versao, **k)
 
     def test_sem_a_chave_nada_responde(self):
         with mock.patch.object(servidor.acoes, "apertar") as acionar:
-            for chave in ("", "errada", "chave-certa2", "ç"):
+            for chave in ("", "errada", self.chave + "2", "ç", celulares.convite("wifi"),
+                          celulares.listar()[0]["id"], celulares._ler()[0]["resumo"]):
                 for caminho, metodo in (("/api/botoes", "GET"), ("/api/estado", "GET"), ("/apertar/0/0", "POST"),
                                         ("/som/volume//50", "POST"), ("/cena/x", "POST")):
                     with self.subTest(chave=chave, caminho=caminho):
@@ -111,6 +114,26 @@ class Celular(unittest.TestCase):
             self.assertEqual(self.apertar()[0], 200)
             self.assertTrue(alvo.exists())
             self.assertEqual(self.apertar(1), (500, {"erro": "motivo"}))
+
+    def test_celular_entra_e_e_removido(self):
+        convite = celulares.convite("usb")
+        entrar = lambda chave: self.pedir("/conectar", "POST", chave, X_Aparelho="Moto%20G")
+        codigo, d = entrar(convite)
+        self.assertEqual((codigo, entrar(convite)[0]), (200, 401))
+        self.assertEqual(entrar(d["chave"]), (200, d))
+        self.assertEqual(self.pedir("/api/botoes", chave=d["chave"])[0], 200)
+        novo = next(c for c in celulares.listar() if c["nome"] != "Teste")
+        self.assertEqual((novo["nome"], novo["meio"]), ("Moto G", "usb"))
+        celulares.remover(novo["id"])
+        for caminho, metodo in (("/api/botoes", "GET"), ("/apertar/0/0", "POST"), ("/conectar", "POST")):
+            self.assertEqual(self.pedir(caminho, metodo, d["chave"])[0], 401)
+        self.assertEqual(self.pedir("/api/botoes")[0], 200, "o outro continua")
+
+    def test_pagina_aberta_desde_a_chave_antiga_se_recarrega(self):
+        with mock.patch.object(celulares, "chave_antiga", return_value="todos-usavam"):
+            codigo, d = self.pedir("/api/botoes", chave="todos-usavam")
+            self.assertEqual((codigo, d["paginas"], d["pagina"]), (200, [], "chave"))
+            self.assertEqual(self.apertar(chave="todos-usavam")[0], 401)
 
     def test_https(self):
         if not certificado.preparar():
@@ -188,6 +211,17 @@ class Editor(unittest.TestCase):
             mudar.assert_called_once_with(True)
             mudar.side_effect = OSError("não deu")
             self.assertGreaterEqual(self.pedir("/api/inicio", {"ligar": False})[0], 400)
+
+    def test_celulares(self):
+        antes = self.pedir("/api/celular")[1]["celulares"]
+        chave = celulares.conectar(celulares.convite("wifi"), "Perdido", "wifi")
+        self.assertNotEqual(self.pedir("/api/celular")[1]["celulares"], antes, "a página percebe que mudou")
+        lista = self.pedir("/api/situacao")[1]["celulares"]
+        ident = next(c["id"] for c in lista if c["nome"] == "Perdido")
+        self.assertEqual(self.pedir("/api/remover-celular", {"id": ident}, X_Token=chave)[0], 401, "só o editor remove")
+        self.assertEqual(self.pedir("/api/remover-celular", {"id": ident})[0], 200)
+        self.assertEqual(len(self.pedir("/api/situacao")[1]["celulares"]), len(lista) - 1)
+        self.assertIsNone(celulares.quem(chave))
 
     def test_escolher_arquivo(self):
         with tempfile.TemporaryDirectory() as pasta:

@@ -25,7 +25,7 @@ class Erro(Exception):
 
 
 def preparar():
-    """Cria a pasta do usuário, trazendo os botões e a chave de versões antigas."""
+    """Cria a pasta do usuário, trazendo os botões de versões antigas."""
     ICONES.mkdir(parents=True, exist_ok=True)
     DADOS.chmod(0o700)
     if not BOTOES.exists():
@@ -72,7 +72,7 @@ def acrescentar_novidades():
         pass  # arquivo com erro: o programa mostra a mensagem, e nada é mudado
 
 
-def segredo(nome, antigo=None):
+def segredo(nome):
     """Lê uma chave guardada, criando-a na primeira vez.
 
     Nunca devolve uma chave vazia: com ela, qualquer pedido sem chave seria aceito.
@@ -83,12 +83,11 @@ def segredo(nome, antigo=None):
             if valor := arq.read_text().strip():
                 return valor
             arq.unlink(missing_ok=True)  # ficou vazio por disco cheio ou queda de energia
-        valor = antigo.read_text().strip() if antigo and antigo.exists() else ""
         # O arquivo aparece pronto e só se ainda não existir: a janela e o servidor podem criá-lo juntos.
         novo = DADOS / f"{nome}.{secrets.token_hex(4)}"
         try:
             with os.fdopen(os.open(novo, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-                f.write(valor or secrets.token_urlsafe(18))
+                f.write(secrets.token_urlsafe(18))
             try:
                 os.link(novo, arq)
             except FileExistsError:

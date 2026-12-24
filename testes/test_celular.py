@@ -36,11 +36,14 @@ class Celular(unittest.TestCase):
             env = apoio.ambiente(pasta)
             dados = Path(env["XDG_CONFIG_HOME"]) / "deck"
             dados.mkdir(parents=True)
-            (dados / ".token").write_text("chave-de-teste")
+            (dados / ".token").write_text("chave-antiga")  # a que todos os celulares usavam até a versão anterior
+            adb = pasta / "programas/adb"  # sem nenhum celular; com ele o Deck mostra o link do cabo
+            adb.write_text("#!/bin/sh\nexit 1\n")
+            adb.chmod(0o700)
             (dados / "botoes.json").write_text(json.dumps({"novidades": 4, "paginas": paginas}), encoding="utf-8")
             url = f"http://localhost:{env['DECK_PORTA']}/"
             deck = subprocess.Popen([sys.executable, str(apoio.RAIZ / "deck.py"), "--usb"], env=env,
-                                    stdout=subprocess.DEVNULL)
+                                    stdout=subprocess.PIPE, encoding="utf-8")
             try:
                 for _ in range(100):
                     try:
@@ -48,10 +51,13 @@ class Celular(unittest.TestCase):
                         break
                     except URLError:
                         time.sleep(0.05)
-                self.assertEqual(apoio.rodar_navegador("celular.js", url, pasta), "")
+                link = next(linha.strip() for linha in deck.stdout if url in linha)
+                editor = f"http://127.0.0.1:{env['DECK_PORTA_PROGRAMA']}"
+                self.assertEqual(apoio.rodar_navegador("celular.js", url, pasta, link, editor), "")
             finally:
                 deck.terminate()
                 deck.wait(10)
+                deck.stdout.close()
 
 
 if __name__ == "__main__":

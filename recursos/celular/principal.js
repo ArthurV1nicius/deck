@@ -109,6 +109,16 @@ async function buscarBotoes() {
 
 (async () => {
   for (;;) {
+    try {
+      await entrar();
+      break;
+    } catch (x) {
+      offline = true;
+      avisar(x.message, true);
+      await dormir(2000);
+    }
+  }
+  for (;;) {
     await buscarBotoes();
     await dormir(4000);
   }

@@ -42,11 +42,6 @@ class Chaves(unittest.TestCase):
         config.segredo(".teste-dono")
         self.assertEqual((config.DADOS / ".teste-dono").stat().st_mode & 0o777, 0o600)
 
-    def test_aproveita_a_chave_de_versao_antiga(self):
-        antiga = config.DADOS / "chave-antiga"
-        antiga.write_text("abc123\n")
-        self.assertEqual(config.segredo(".teste-antiga", antiga), "abc123")
-
 
 class Botoes(unittest.TestCase):
     def test_salvar_e_ler_de_volta(self):
