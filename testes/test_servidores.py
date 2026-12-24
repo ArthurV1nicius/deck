@@ -163,6 +163,14 @@ class Editor(unittest.TestCase):
         with mock.patch.object(programa.time, "monotonic", return_value=time.monotonic() + programa.VALE + 1):
             self.assertEqual(entrar(velho)[0], 401)
 
+    def test_conferir_nao_grava(self):
+        antes = config.ler_com_versao()[1]
+        c = telas(botao(comando="ls"))
+        self.assertEqual(self.pedir("/api/conferir", {"config": c}), (200, {"config": c}))
+        for ruim in (None, {}, {"paginas": []}, telas(botao(tela="sumiu")), telas({"x": 0, "y": 0, "nome": "sem ação"})):
+            self.assertEqual(self.pedir("/api/conferir", {"config": ruim})[0], 400)
+        self.assertEqual(config.ler_com_versao()[1], antes)
+
     def test_icones(self):
         png = para_png(bytes((0, 0, 255, 255)) * 4, 2, 2)
         nome = self.pedir("/api/icone", {"png": base64.b64encode(png).decode()})[1]["icone"][4:]

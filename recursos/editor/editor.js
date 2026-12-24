@@ -795,6 +795,8 @@ $('aba-conexao').onclick = () => mostrarAba('conexao');
 $('salvar').onclick = () => salvar();
 $('desfazer').onclick = () => doc.desfazer();
 $('nova-tela').onclick = novaTela;
+$('exportar').onclick = exportar;
+$('importar').onclick = importar;
 addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && arrasto) return largar();
   if (!(ev.ctrlKey || ev.metaKey) || ev.shiftKey || ev.altKey || document.querySelector('dialog')) return;

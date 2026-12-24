@@ -104,6 +104,15 @@ const semEspaco = (b, tela) => new Erro(ehBotao(b) ? `A tela ${tela} está cheia
   : `${nomePeca(b)} precisa de mais espaço livre na tela ${tela}. Tire ou diminua alguma peça`);
 const sem = (o, ...chaves) => Object.fromEntries(Object.entries(o).filter(([k]) => !chaves.includes(k)));
 
+/** As peças sem o que abre uma tela que não fica. fica(identificação da tela) */
+const semAbrir = (botoes, fica) => botoes.flatMap(b => {
+  if ('tela' in b && !fica(b.tela)) return [];
+  if (!b.passos?.length) return [b];
+  const passos = b.passos.filter(x => !('tela' in x) || fica(x.tela));
+  return passos.length ? [{...b, passos}] : [];
+});
+const novoIdent = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), n => n.toString(16).padStart(2, '0')).join('');
+
 class Documento {
   /** avisar(completo): chamada depois de cada mudança; completo=false enquanto se escreve num campo. */
   constructor(avisar = () => {}) {
@@ -302,13 +311,7 @@ class Documento {
   apagarTela() {
     const ident = this.pagina.id;
     this.mudar(() => {
-      for (const q of ident ? this.cfg.paginas : [])
-        q.botoes = q.botoes.flatMap(b => {
-          if (b.tela === ident) return [];
-          if (!b.passos?.length) return [b];
-          const passos = b.passos.filter(x => x.tela !== ident);
-          return passos.length ? [{...b, passos}] : [];
-        });
+      for (const q of ident ? this.cfg.paginas : []) q.botoes = semAbrir(q.botoes, x => x !== ident);
       this.cfg.paginas.splice(this.tela, 1);
       Object.assign(this, {tela: Math.max(0, this.tela - 1), sel: null});
     });
@@ -320,6 +323,40 @@ class Documento {
       p = {nome: this.nomeLivre('Pasta'), pasta: true, botoes: []};
       this.cfg.paginas.push(p);
     }
-    return p.id ||= Array.from(crypto.getRandomValues(new Uint8Array(4)), n => n.toString(16).padStart(2, '0')).join('');
+    return p.id ||= novoIdent();
+  }
+
+  // --- exportar e importar ---
+  /** O que vai para o arquivo. Uma tela sozinha precisa funcionar em qualquer Deck: sai o que depende das outras. */
+  paraExportar(soEsta) {
+    if (!soEsta) return structuredClone({perfil_brave: this.cfg.perfil_brave || '', paginas: this.cfg.paginas});
+    const p = structuredClone(sem(this.pagina, 'pasta'));
+    p.botoes = semAbrir(p.botoes, x => x === p.id);
+    return {paginas: [p]};
+  }
+
+  /** Usa telas já conferidas pelo servidor, no lugar das atuais ou depois delas. */
+  importar(config, trocar) {
+    const novas = structuredClone(config.paginas);
+    this.mudar(() => {
+      if (trocar) {
+        Object.assign(this.cfg, {paginas: novas, perfil_brave: config.perfil_brave || ''});
+        Object.assign(this, {tela: 0, sel: null});
+        this.catalogo.paginas = novas;
+        return;
+      }
+      const {paginas} = this.cfg, primeira = paginas.length;
+      const usados = new Set(paginas.flatMap(p => p.programas || [])), nomes = new Map();  // {identificação no arquivo: aqui}
+      for (const p of novas) if (p.id) nomes.set(p.id, novoIdent());
+      for (const p of novas) {
+        if (p.id) p.id = nomes.get(p.id);
+        for (const a of p.botoes.flatMap(b => [b, ...(b.passos || [])])) if ('tela' in a) a.tela = nomes.get(a.tela);
+        p.programas = (p.programas || []).filter(x => !usados.has(x));
+        if (!p.programas.length) delete p.programas;
+        p.nome = this.nomeLivre(p.nome);
+        paginas.push(p);
+      }
+      Object.assign(this, {tela: primeira, sel: null});
+    });
   }
 }

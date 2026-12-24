@@ -222,6 +222,47 @@ const ler = () => JSON.parse(fs.readFileSync(arquivo, 'utf8'));
     await p.locator('#desfazer').click();
   });
 
+  await etapa('exportar e importar', async () => {
+    const telas = await p.locator('[data-tela]').count(), arq = path.join(pasta, 'exportado.json');
+    const exportar = async qual => {
+      await p.locator('#exportar').click();
+      const [baixado] = await Promise.all([p.waitForEvent('download'), janela().getByRole('button', {name: qual}).click()]);
+      await baixado.saveAs(arq);
+      return [baixado.suggestedFilename(), JSON.parse(fs.readFileSync(arq, 'utf8'))];
+    };
+    const importar = async conteudo => {
+      if (conteudo) fs.writeFileSync(arq, conteudo);
+      const [escolha] = await Promise.all([p.waitForEvent('filechooser'), p.locator('#importar').click()]);
+      await escolha.setFiles(arq);
+    };
+    const [nome, tudo] = await exportar('Todas as telas');
+    assert.match(nome, /^deck-\d{4}-\d\d-\d\d\.json$/);
+    assert.equal(tudo.config.paginas.length, telas);
+    const imagens = Object.keys(tudo.icones);
+    assert.equal(imagens.length, 1, 'leva a imagem escolhida na etapa dos ícones');
+    fs.rmSync(path.join(pasta, 'dados', 'deck', 'icones', imagens[0]));  // como em um PC que não a tem
+    await importar();
+    await janela().getByText('Importe só se confia').waitFor();
+    assert.match(await janela().locator('.comandos').innerText(), /loginctl/);
+    await janela().getByRole('button', {name: 'Juntar às minhas'}).click();
+    await aviso('importadas');
+    await espera(() => p.locator('[data-tela]').count(), telas * 2);
+    assert.ok(fs.existsSync(path.join(pasta, 'dados', 'deck', 'icones', imagens[0])));
+    await p.locator('#salvar').click();
+    await aviso('Salvo');
+    await p.locator('[data-tela="1"]').click();
+    assert.equal((await exportar('Só esta tela'))[0], 'deck-Spotify.json');
+    await importar();
+    await janela().getByRole('button', {name: 'Trocar as minhas'}).click();
+    await espera(() => p.locator('[data-tela]').allInnerTexts(), ['Spotify']);
+    await p.locator('#desfazer').click();
+    await espera(() => p.locator('[data-tela]').count(), telas * 2);
+    for (const [ruim, texto] of [['oi', 'não é do Deck'], ['{"paginas":[{"nome":"X","botoes":[{"nome":"Y"}]}]}', 'da tela X']]) {
+      await importar(ruim);
+      await aviso(texto);
+    }
+  });
+
   await etapa('mudança feita fora da página', async () => {
     const c = ler();
     c.paginas[1].nome = 'De fora';

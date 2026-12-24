@@ -150,6 +150,9 @@ dialog .qr{align-self:center}
 .itens strong{font-weight:600}
 .situacao{font-size:14px;color:var(--suave)}.situacao.ok::before{color:var(--ok)}.situacao.falta{color:var(--alerta)}
 
+.comandos{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto}
+.comandos code{flex:none}
+
 #aviso{position:fixed;z-index:9;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;max-width:min(620px,calc(100vw - 40px));
   padding:11px 18px;border-radius:8px;background:#205c36;color:#fff;font-weight:500;box-shadow:0 8px 24px rgb(5 10 20/.35);white-space:pre-line}
 #aviso.erro{background:#8f1d28}

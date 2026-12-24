@@ -73,6 +73,10 @@ celular depois de **Salvar** (Ctrl + S).
 Para não montar tudo do zero, use **Duplicar** em um botão (Ctrl + D) ou em uma tela inteira. **Copiar** (Ctrl + C) leva
 uma peça para outra tela, com Ctrl + V ou o botão **Colar**.
 
+**Exportar** cria um arquivo com todas as telas, ou só a atual, e com as imagens dos botões. Serve de cópia de segurança
+e para levar tudo a outro PC. **Importar** junta as telas do arquivo às suas ou troca as suas por elas, e nada é gravado
+até você salvar. Antes, mostra os comandos que vêm no arquivo: só aceite se confia em quem o fez.
+
 Fechar a aba não desliga nada, e o celular continua funcionando. Para desligar, ou para escolher se o Deck liga junto
 com o PC, use a aba **Conexão**.
 
@@ -144,6 +148,7 @@ recursos/editor/      a página do editor
   documento.js        telas, encaixe das peças e Desfazer
   desenho.js          desenho das peças
   dialogos.js         escolha de ação, ícone, programa e arquivo
+  arquivo.js          exportar e importar
   editor.js           o resto da página
 testes/
 ```

@@ -43,7 +43,7 @@ EDITOR = RECURSOS / "editor"
 # Arquivos da página, que não têm nada do usuário. Tudo o mais pede a chave.
 PAGINA = {"/": (EDITOR / "index.html", "text/html"), "/estilo.css": (EDITOR / "estilo.css", "text/css"),
           **{f"/{n}.js": (EDITOR / f"{n}.js", "text/javascript") for n in
-             ("catalogo", "documento", "desenho", "dialogos", "editor")},
+             ("catalogo", "documento", "desenho", "dialogos", "arquivo", "editor")},
           "/icones.js": (RECURSOS / "icones.js", "text/javascript"),
           "/logos.json": (RECURSOS / "logos.json", "application/json"),
           "/deck.svg": (RECURSOS / "deck.svg", "image/svg+xml")}
@@ -303,6 +303,9 @@ class Programa(BaseHTTPRequestHandler):
                 if versao is None:
                     return self.responder(409, {"erro": "Os botões foram mudados fora desta aba"})
                 self.responder(200, {"versao": versao})
+            elif self.path == "/api/conferir":  # telas de um arquivo, que só entram quando a pessoa salvar
+                validar(corpo.get("config"))
+                self.responder(200, {"config": corpo["config"]})
             elif self.path == "/api/testar":
                 b = corpo.get("botao")
                 if not isinstance(b, dict):

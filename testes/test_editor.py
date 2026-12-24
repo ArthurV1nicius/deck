@@ -200,6 +200,31 @@ class Mudancas(unittest.TestCase):
         self.assertEqual(c["paginas"][1], {"nome": "Cena 2", "pasta": True, "botoes": c["paginas"][0]["botoes"]})
         programa.validar(c)
 
+    def test_exportar_e_importar(self):
+        c = {"perfil_brave": "Casa", "novidades": 4, "paginas": [
+            {"nome": "A", "id": "a1", "programas": ["obs"], "botoes": [apoio.botao(0, tela="f1"), apoio.botao(2, tela="a1")]},
+            {"nome": "F", "id": "f1", "pasta": True, "botoes": [apoio.botao(0, passos=[{"tela": "a1"}, {"app": "x"}])]}]}
+        tudo, uma, juntou, trocou, voltou = rodar(ABRIR + """
+            const tudo = d.paraExportar(false), so = [0, 1].map(i => { d.selecionar(i); return d.paraExportar(true) });
+            d.importar(tudo, false);
+            const juntou = structuredClone(d.cfg);
+            d.importar(so[0], true);
+            const trocou = structuredClone(d.cfg);
+            d.desfazer(); d.desfazer();
+            return [tudo, so, juntou, trocou, d.cfg]""", c=c)
+        self.assertEqual(tudo, {k: c[k] for k in ("perfil_brave", "paginas")})
+        self.assertEqual([len(u["paginas"][0]["botoes"]) for u in uma], [1, 1], "sai só o que abre outra tela")
+        self.assertEqual(uma[1]["paginas"][0]["botoes"][0]["passos"], [{"app": "x"}])
+        for x in (*uma, juntou, trocou):
+            programa.validar(x)
+        self.assertEqual([p["nome"] for p in juntou["paginas"]], ["A", "F", "A 2", "F 2"])
+        self.assertEqual(juntou["paginas"][:2], c["paginas"], "as telas que já existiam não mudam")
+        a, f = juntou["paginas"][2:]
+        self.assertEqual((a["botoes"][0]["tela"], a["botoes"][1]["tela"]), (f["id"], a["id"]), "abrem as cópias")
+        self.assertNotIn("programas", a, "o programa continua abrindo a tela que já tinha")
+        self.assertEqual((trocou["novidades"], trocou["perfil_brave"], len(trocou["paginas"])), (4, "", 1))
+        self.assertEqual(voltou, c)
+
     def test_apagar_tela_tira_o_que_a_abria(self):
         c = {"paginas": [
             {"nome": "A", "botoes": [apoio.botao(0, tela="f1"), apoio.botao(2, passos=[{"tela": "f1"}]),
