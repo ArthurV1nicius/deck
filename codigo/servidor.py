@@ -52,10 +52,10 @@ def com_logo(app):
     return app
 
 
-def tela_do_programa(paginas):
+def tela_do_programa(paginas, nomes):
     """Número da tela ligada ao programa em uso no PC, ou None."""
     for i, p in enumerate(paginas):
-        if any(foco.nomes & acoes.nomes_janela(x) for x in p.get("programas", [])):
+        if any(nomes & acoes.nomes_janela(x) for x in p.get("programas", [])):
             return i
     return None
 
@@ -250,9 +250,9 @@ class Celular(BaseHTTPRequestHandler):
                 self.responder(200, clima.ler(cidade) if cidade else {"erro": "Escolha a cidade no editor do Deck"})
             elif self.path == "/api/foco":
                 dados, versao = config.ler_com_versao()
-                vez = foco.vez
+                vez, nomes = foco.atual()
                 self.responder(200, {"vez": vez, "versao": versao,
-                                     "tela": tela_do_programa(dados["paginas"])})
+                                     "tela": tela_do_programa(dados["paginas"], nomes)})
             elif n := re.fullmatch(r"/api/sequencia/(\d{1,9})", self.path):
                 s = sequencia.situacao(int(n[1]))
                 if s.get("tela"):

@@ -7,7 +7,8 @@ O celular só precisa de um navegador; não há aplicativo para instalar nele.
   mídia, Spotify e OBS.
 - **Várias ações** em um botão só, em ordem e com esperas.
 - **Painéis** com player do Spotify, situação da live, volume por programa, saída de som, uso do PC, relógio e clima.
-- **Troca de tela sozinha** conforme o programa em uso no PC (no KDE, no Hyprland e no Windows).
+- **Troca de tela sozinha** conforme o programa em uso no PC, e volta à anterior quando você sai dele (no KDE, no
+  Hyprland e no Windows).
 - **Sites** no navegador padrão ou em outro que você escolher, em um perfil específico se ele tiver mais de um.
 - **Editor** em uma aba do navegador do PC, para montar as telas arrastando as peças.
 

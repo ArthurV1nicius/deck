@@ -275,16 +275,40 @@ const vezes = nome => {
 
   await etapa('troca de tela conforme o programa em uso', async () => {
     const {versao} = await (await fetch(url + 'api/foco', {headers: {'X-Token': await p.evaluate(() => chave)}})).json();
-    let vez = 100;
-    await p.route('**/api/foco', r => r.fulfill({json: {vez, versao, tela: 1}}));
+    let vez = 100, alvo = 1;
+    await p.route('**/api/foco', r => r.fulfill({json: {vez, versao, tela: alvo}}));
     await espera(tela, 'Música');
     await irPara(0);
     await p.waitForTimeout(2300);
     assert.equal(await tela(), 'Principal', 'o mesmo programa não puxa de volta');
     vez++;
     await espera(tela, 'Música');
-    await p.unroute('**/api/foco');
+
+    // Ao sair do programa, volta para onde estava.
+    const usar = async (n, esperada) => { alvo = n; vez++; await p.waitForTimeout(100); await espera(tela, esperada) };
+    await usar(null, 'Principal');
+    await usar(1, 'Música');
+    await usar(3, 'PC');  // de um programa com tela para outro
+    await usar(null, 'Principal');
+    await usar(1, 'Música');
+    await irPara(2);
+    await p.waitForTimeout(1600);
+    await usar(null, 'Som');
+    await p.waitForTimeout(1500);
+    assert.equal(await tela(), 'Som', 'quem já foi para outra tela fica nela');
+    await usar(2, 'Som');
+    await p.waitForTimeout(1500);
+    await usar(null, 'Som');
+    await p.waitForTimeout(1500);
+    assert.equal(await tela(), 'Som', 'já estava na tela do programa');
     await irPara(0);
+    await botao('Pasta').tap();
+    await espera(tela, 'Dentro');
+    await usar(1, 'Música');
+    await usar(null, 'Dentro');
+    await p.locator('#voltar').tap();
+    await espera(tela, 'Principal');
+    await p.unroute('**/api/foco');
   });
 
   await etapa('botões mudados no PC', async () => {

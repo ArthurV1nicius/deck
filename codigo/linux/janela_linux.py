@@ -17,10 +17,12 @@ from foco import registrar
 
 NOME = "deck-janela-ativa"
 KWIN = ("busctl", "--user", "call", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting")
-SCRIPT = """// Avisa o Deck qual programa está em uso. Os dois nomes são do Plasma 6 e do 5.
+SCRIPT = """// Avisa o Deck qual programa está em uso, ou nenhum se só sobrou a área de trabalho.
+// Os dois nomes são do Plasma 6 e do 5.
 function avisar(j) {
-    if (j) callDBus("%s", "/deck", "local.deck", "Janela",
-                    String(j.resourceClass || ""), String(j.desktopFileName || ""));
+    if (!j || j.desktopWindow) j = {};
+    callDBus("%s", "/deck", "local.deck", "Janela",
+             String(j.resourceClass || ""), String(j.desktopFileName || ""));
 }
 (workspace.windowActivated || workspace.clientActivated).connect(avisar);
 avisar(workspace.activeWindow !== undefined ? workspace.activeWindow : workspace.activeClient);
@@ -157,7 +159,8 @@ def _vigiar_kwin():
 def _vigiar_hyprland():
     while True:
         try:
-            registrar(json.loads(consultar("hyprctl", "activewindow", "-j") or "{}").get("class", ""))
+            # Sem janela na área de trabalho, a resposta é {}.
+            registrar(json.loads(consultar("hyprctl", "activewindow", "-j") or "").get("class", ""))
         except (ValueError, AttributeError):
             pass
         time.sleep(1)

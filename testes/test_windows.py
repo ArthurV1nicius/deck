@@ -207,6 +207,15 @@ class Windows(unittest.TestCase):
         self.assertIsInstance(self.c.janelas(), list)
         self.assertEqual(len(self.janela.programa_em_uso()), 2)
 
+    def test_so_a_area_de_trabalho_conta_como_sair_do_programa(self):
+        avisos = []
+        vistos = [("Spotify.exe", "Spotify"), ("", ""), ("Chrome._crx_abc", "chrome"), ("sem-programa", ""), KeyboardInterrupt]
+        with mock.patch.object(self.janela, "programa_em_uso", side_effect=vistos), \
+                mock.patch.object(self.janela, "registrar", lambda *nomes: avisos.append(nomes)), \
+                mock.patch.object(self.janela.time, "sleep"), self.assertRaises(KeyboardInterrupt):
+            self.janela.vigiar()
+        self.assertEqual(avisos, [("Spotify", "Spotify.exe"), ("", ""), ("", "Chrome._crx_abc")])
+
     def test_medidores(self):
         self.sistema.ler()
         time.sleep(1.1)  # o uso é medido entre duas leituras

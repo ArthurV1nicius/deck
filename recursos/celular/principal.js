@@ -9,6 +9,7 @@ PECAS.clima = [montarClima, lerClima];
 // --- troca de tela conforme o programa em uso no PC ---
 let temFoco = false,
   vezFoco = null,
+  aberta = null, // {tela: a que o programa em uso abriu, antes: onde o celular estava}
   dedos = 0,
   ultimoToque = 0;
 for (const t of ['touchstart', 'touchend', 'touchcancel'])
@@ -35,8 +36,16 @@ async function lerFoco() {
   // Trocar a tela embaixo do dedo faria apertar o botão errado: espera parar de tocar.
   if (d.versao !== versao || dedos || Date.now() - ultimoToque < 1500) return;
   vezFoco = d.vez;
-  if (d.tela == null) return;
-  abrirTela(d.tela);
+  const aqui = secaoAtual()?.dono,
+    nova = paginasAtuais[d.tela]?.id,
+    antes = aberta?.tela === aqui ? aberta.antes : null; // se a pessoa já foi para outra tela, não há o que desfazer
+  aberta = null;
+  if (nova == null) {
+    if (antes) voltarPara(antes);
+  } else if (antes || nova !== aqui) {
+    aberta = {tela: nova, antes: antes || ondeEstou()};
+    abrirTela(d.tela);
+  }
 }
 
 // Mantém a tela do celular acesa. O navegador só permite pelo cabo (localhost) ou em https, e

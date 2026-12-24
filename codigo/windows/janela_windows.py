@@ -64,7 +64,7 @@ def vigiar():
     while True:
         try:
             ident, exe = programa_em_uso()
-            if exe:
+            if exe or not ident:
                 # Um site instalado como aplicativo não conta como o navegador que o abriu.
                 registrar("" if "_crx_" in ident else exe, ident)
         except OSError:

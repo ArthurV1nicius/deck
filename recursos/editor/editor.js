@@ -511,7 +511,8 @@ function opcoesTela() {
       const v = await escolherPrograma();
       if (v && !programas.includes(v)) mudarProgramas([...programas, v]);
     }}, 'Adicionar programa'),
-    nota('O celular troca para esta tela sozinho quando a janela do programa vem para a frente.')),
+    nota('O celular troca para esta tela sozinho quando a janela do programa vem para a frente, e volta para a de antes '
+      + 'quando você sai do programa.')),
     nota('Arraste as telas na lista para mudar a ordem em que aparecem no celular.'),
     copiada && grupo('Peça copiada', el('button', {'data-nome': 'colar', title: 'Ctrl + V', onclick: colarPeca},
       `Colar ${nomeDaPeca(copiada)}`)),

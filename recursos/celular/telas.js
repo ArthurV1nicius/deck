@@ -44,6 +44,22 @@ $('#voltar').onclick = () => {
   irPara(visiveis().find(s => s.dataset.pag === v?.pag) || visiveis()[0]);
 };
 
+/** Onde o celular está, para voltar depois com voltarPara(), mesmo que as telas sejam refeitas até lá. */
+function ondeEstou() {
+  const s = secaoAtual();
+  return {pasta, volta: [...volta], tela: s?.dono, parte: visiveis().filter(x => x.dono === s?.dono).indexOf(s)};
+}
+
+function voltarPara(o) {
+  if (o.pasta != null && !paginasAtuais.some(p => p.pasta && p.id === o.pasta)) return;
+  const suave = pasta == null && o.pasta == null;
+  pasta = o.pasta;
+  volta = o.volta;
+  mostrarTelas();
+  const partes = visiveis().filter(s => s.dono === o.tela);
+  irPara(partes[o.parte] || partes[0] || visiveis()[0], suave);
+}
+
 function marcar() {
   const a = secaoAtual();
   for (const s of main.children) s.ponto.setAttribute('aria-current', s === a);
