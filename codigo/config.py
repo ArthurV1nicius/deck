@@ -13,6 +13,7 @@ RAIZ = Path(__file__).resolve().parent.parent  # onde fica o deck.py
 RECURSOS = RAIZ / "recursos"
 WINDOWS = sys.platform == "win32"
 DADOS = Path(os.environ.get("APPDATA" if WINDOWS else "XDG_CONFIG_HOME") or Path.home() / ".config") / "deck"
+BLOQUEAR = "rundll32.exe user32.dll,LockWorkStation" if WINDOWS else "loginctl lock-session"
 PORTA_PROGRAMA = int(os.environ.get("DECK_PORTA_PROGRAMA", "8766"))
 BOTOES = DADOS / "botoes.json"
 ICONES = DADOS / "icones"
@@ -34,8 +35,7 @@ def preparar():
         else:
             texto = (RECURSOS / "botoes-padrao.json").read_text(encoding="utf-8")
             if WINDOWS:
-                texto = (texto.replace("loginctl lock-session", "rundll32.exe user32.dll,LockWorkStation")
-                         .replace('"perfil_brave": "Pessoal"', '"perfil_brave": ""'))
+                texto = texto.replace("loginctl lock-session", BLOQUEAR)
             BOTOES.write_text(texto, encoding="utf-8")
     acrescentar_novidades()
 
@@ -73,16 +73,31 @@ def acrescentar_novidades():
 
 
 def segredo(nome, antigo=None):
-    """Lê uma chave guardada, criando-a na primeira vez."""
+    """Lê uma chave guardada, criando-a na primeira vez.
+
+    Nunca devolve uma chave vazia: com ela, qualquer pedido sem chave seria aceito.
+    """
     arq = DADOS / nome
-    if not arq.exists():
-        if antigo and antigo.exists():
-            valor = antigo.read_text().strip()
-        else:
-            valor = secrets.token_urlsafe(18)
-        with os.fdopen(os.open(arq, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-            f.write(valor)
-    return arq.read_text().strip()
+    with trava:
+        if arq.exists():
+            if valor := arq.read_text().strip():
+                return valor
+            arq.unlink(missing_ok=True)  # ficou vazio por disco cheio ou queda de energia
+        valor = antigo.read_text().strip() if antigo and antigo.exists() else ""
+        # O arquivo aparece pronto e só se ainda não existir: a janela e o servidor podem criá-lo juntos.
+        novo = DADOS / f"{nome}.{secrets.token_hex(4)}"
+        try:
+            with os.fdopen(os.open(novo, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+                f.write(valor or secrets.token_urlsafe(18))
+            try:
+                os.link(novo, arq)
+            except FileExistsError:
+                pass  # o outro criou primeiro: vale a dele
+            except OSError:  # disco que não aceita dois nomes para um arquivo
+                novo.replace(arq)
+        finally:
+            novo.unlink(missing_ok=True)
+        return arq.read_text().strip()
 
 
 def ler_com_versao():

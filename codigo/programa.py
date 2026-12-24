@@ -55,6 +55,10 @@ def validar(c):
     """Confere tudo antes de gravar. A mensagem diz qual botão corrigir."""
     if not isinstance(c, dict) or not isinstance(c.get("paginas"), list) or not c["paginas"]:
         raise Erro("O deck precisa de pelo menos uma tela")
+    try:
+        json.dumps(c, ensure_ascii=False).encode()
+    except UnicodeEncodeError:  # metade de um emoji, por exemplo: não dá para gravar
+        raise Erro("Há um caractere inválido em um dos textos") from None
     if not isinstance(c.get("perfil_brave", ""), str):
         raise Erro("Perfil do Brave inválido")
     for p in c["paginas"]:
@@ -199,7 +203,7 @@ class Programa(BaseHTTPRequestHandler):
                                      "certificado": instalar and {"link": instalar, "qr": qr_wifi(instalar)}})
             else:
                 self.responder(404, {"erro": "Não encontrado"})
-        except (Erro, ErroOBS, OSError, ValueError, subprocess.SubprocessError) as e:
+        except (Erro, ErroOBS, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
             self.responder(500, {"erro": str(e)})
 
     def do_POST(self):
@@ -243,7 +247,7 @@ class Programa(BaseHTTPRequestHandler):
                 threading.Timer(0.2, os.kill, (os.getpid(), signal.SIGTERM)).start()
             else:
                 self.responder(404, {"erro": "Não encontrado"})
-        except (Erro, ErroOBS, OSError) as e:
+        except (Erro, ErroOBS, OSError, ValueError) as e:
             self.responder(400, {"erro": str(e)})
 
     def log_message(self, *a):

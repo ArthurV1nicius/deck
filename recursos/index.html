@@ -133,20 +133,23 @@ async function api(url,method='GET',extra={}){
 const imagens=new Map();
 function imagemDe(nome){if(!imagens.has(nome))imagens.set(nome,fetch('/icone/'+nome,{headers:{'X-Token':chave}}).then(r=>r.ok?r.blob():Promise.reject()).then(b=>URL.createObjectURL(b)).catch(()=>{imagens.delete(nome);return''}));return imagens.get(nome)}
 let limparVolume=()=>{};
+// {botão: número da sequência em andamento}. Fica fora do botão porque a tela pode ser refeita no meio dela.
+const andando=new Map();
 function criar(b,url){
   const e=document.createElement('button'),t=document.createElement('div'),n=document.createElement('span');
   e.className='b';e.dataset.url=url;t.className='t';if(b.cor){t.style.setProperty('--c',b.cor);t.style.color=corTexto(b.cor)}n.textContent=b.nome||'';t.append(icone(b.icone,b),n);e.append(t);
   if(b.estado)comEstado.push({b,e,t,n});
   let toque=null,ocupado=false;
   const mostrarVolume=v=>{limparVolume();n.textContent=v+'%'+(estado.mudo?' (mudo)':'');const volta=()=>{clearTimeout(t);n.textContent=b.nome||'';limparVolume=()=>{}},t=setTimeout(volta,2000);limparVolume=volta};
-  let rodando=null;
+  if(andando.has(url))e.classList.add('verde');
   // Várias ações: o PC faz em ordem e o celular acompanha. Tocar de novo para no meio.
-  const seguir=async n=>{rodando=n;let vez=0;e.classList.add('verde');try{for(;;){let s;try{s=await api('/api/sequencia/'+n)}catch(x){if(x.codigo)throw x;await dormir(1000);continue}
+  const seguir=async n=>{andando.set(url,n);let vez=0;verde(true);try{for(;;){let s;try{s=await api('/api/sequencia/'+n)}catch(x){if(x.codigo)throw x;await dormir(1000);continue}
       if(s.vez>vez){vez=s.vez;if(s.tela!=null)abrirTela(s.tela)}if(s.erro)throw Error(s.erro);if(s.fim)break;n_(s);await dormir(300)}
-      avisar((b.nome||'Ações')+': pronto',false,true);return true}finally{rodando=null;e.classList.remove('verde');n_()}};
+      avisar((b.nome||'Ações')+': pronto',false,true);return true}finally{andando.delete(url);verde(false);n_()}};
+  const verde=v=>{for(const x of document.querySelectorAll('.b'))if(x.dataset.url===url)x.classList.toggle('verde',v)};
   const n_=s=>{for(const x of document.querySelectorAll('.b'))if(x.dataset.url===url)x.querySelector('.t span').textContent=s?`${s.passo} de ${s.total}`:b.nome||''};
   const apertar=async()=>{if(b.abre!==undefined){b.abre==null?avisar('Esta tela não existe mais'):abrirTela(b.abre);return true}
-    if(rodando!=null){try{await api('/sequencia/parar/'+rodando,'POST')}catch(x){avisar(x.message)}return true}
+    if(andando.has(url)){try{await api('/sequencia/parar/'+andando.get(url),'POST')}catch(x){avisar(x.message)}return true}
     if(ocupado)return true;if(pendente[b.estado]){avisar('Aguarde o OBS terminar');return false}ocupado=true;
     const alvo=b.obs==='live'||b.obs==='gravar'?!estado[b.estado]:null;prever(b.estado);
     try{const d=await api(url,'POST',{'X-Versao':versao,...(b.obs?{'X-Ativo':estado[b.estado]?'1':'0'}:{})});if(d.volume!=null)mostrarVolume(d.volume);if(d.texto)avisar(d.texto,false,true);if(d.sequencia)return await seguir(d.sequencia);
@@ -331,7 +334,7 @@ let leituraVol=0;function lerVolumeSpotify(){leituraVol||=setTimeout(()=>{leitur
 const minutos=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
 function pintarTempo(){const m=musica;if(!m.duracao)return;
   const pos=Math.min(m.duracao,m.posicao+(estado.sp_tocar?(performance.now()-m.lida)/1000:0)),i=Math.floor(pos);
-  for(const f of faixas){f.p.style.transform=`scaleX(${pos/m.duracao})`;f.ti.textContent=minutos(m.duracao);f.tf.textContent=minutos(Math.max(0,Math.floor(m.duracao)-i))}}
+  for(const f of faixas){f.p.style.transform=`scaleX(${pos/m.duracao})`;f.ti.textContent=minutos(i);f.tf.textContent=minutos(m.duracao)}}
 setInterval(()=>{if(!document.hidden&&faixas.length)pintarTempo()},250);
 function pintarFaixa(){pintarTempo();const m=musica;for(const f of faixas){
   f.t.textContent=m.titulo||(m.aberto?'Nada tocando':'Spotify fechado');f.a.textContent=m.titulo?m.artista:m.aberto?'Escolha uma música no PC':'Toque em Play para abrir';

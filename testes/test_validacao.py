@@ -57,8 +57,8 @@ class Telas(unittest.TestCase):
         self.recusa(apoio.telas(apoio.botao(9)), "não cabe")
 
     def test_emoji_cortado_ao_meio_da_mensagem(self):
-        # Um campo de texto com limite pode cortar um emoji colado; o arquivo não aceita a metade.
-        self.recusa(apoio.telas(apoio.botao(nome="Jogo \ud83c")), "caractere")
+        # O arquivo não aceita a metade; sem a conferência, salvar ficava sem resposta.
+        self.recusa(apoio.telas(apoio.botao(nome="Jogo \ud83c", midia="tocar")), "caractere")
 
     def test_lixo_nunca_derruba_a_conferencia(self):
         sorte = random.Random(7)

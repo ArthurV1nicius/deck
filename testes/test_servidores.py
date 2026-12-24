@@ -147,7 +147,7 @@ class Janela(unittest.TestCase):
         for corpo in ("{", "[]", '"x"', "{}", '{"config": 3}'):
             with self.subTest(corpo):
                 self.assertEqual(self.pedir("/api/config", corpo)[0], 400)
-        cortado = telas(botao(nome="\ud83c"))
+        cortado = telas(botao(nome="\ud83c", midia="tocar"))
         self.assertEqual(self.pedir("/api/config", {"config": cortado, "versao": None})[0], 400)
         self.assertEqual(self.pedir("/api/testar", {"botao": {"comando": "a\0b"}})[0], 400)
         self.assertEqual(self.pedir("/api/nada")[0], 404)

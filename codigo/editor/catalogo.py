@@ -6,7 +6,7 @@ from functools import cache
 from urllib.parse import urlsplit
 
 from acoes_comum import ACOES
-from config import RECURSOS, WINDOWS
+from config import BLOQUEAR, RECURSOS, WINDOWS
 
 # painel: (símbolo, nome na lista, nome em frases)
 PAINEIS = {
@@ -77,7 +77,7 @@ LISTAS = {
         _op("Trocar janela", "janelas", {"teclas": "alt+tab"}, AZUL),
         _op("Fechar janela", "fechar", {"janela": "fechar"}, VERMELHO),
         _op("Captura de tela", "captura", {"captura": "tela"}, ROXO),
-        _op("Bloquear o computador", "cadeado", {"comando": "loginctl lock-session"}, "#5b6577", "Bloquear")],
+        _op("Bloquear o computador", "cadeado", {"comando": BLOQUEAR}, "#5b6577", "Bloquear")],
     "spotify": [
         *_paineis("spotify"),
         _op("Tocar ou pausar", "tocar", {"spotify": "tocar"}, VERDE, "Play"),

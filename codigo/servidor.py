@@ -242,7 +242,7 @@ class Celular(BaseHTTPRequestHandler):
             if "passos" in b:
                 return self.responder(200, {"ok": True, "sequencia": sequencia.iniciar(b, self.path)})
             self.responder(200, acoes.apertar(b, self.headers.get("X-Ativo")))
-        except (Erro, ErroOBS, OSError) as e:
+        except (Erro, ErroOBS, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             self.responder(500, {"erro": str(e)})
 
     def log_message(self, *a):

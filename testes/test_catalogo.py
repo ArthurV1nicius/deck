@@ -34,7 +34,7 @@ class Listas(unittest.TestCase):
     def test_bloquear_o_computador_no_windows(self):
         self.addCleanup(importlib.reload, catalogo)
         with mock.patch.object(config, "WINDOWS", True), mock.patch.object(
-                config, "BLOQUEAR", "rundll32.exe user32.dll,LockWorkStation", create=True):
+                config, "BLOQUEAR", "rundll32.exe user32.dll,LockWorkStation"):
             importlib.reload(catalogo)
             comandos = [o["acao"]["comando"] for o in catalogo.LISTAS["janela"] if "comando" in o["acao"]]
         self.assertEqual(comandos, ["rundll32.exe user32.dll,LockWorkStation"])
