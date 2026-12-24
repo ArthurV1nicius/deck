@@ -5,6 +5,7 @@ import shutil
 
 from comum import consultar
 from config import Erro
+from pacotes import como_instalar
 
 # Nomes técnicos que alguns programas dão ao próprio som; o nome do programa diz mais.
 GENERICOS = re.compile(r"WEBRTC|ALSA plug-in|audio-src|Chromium|^playback", re.I)
@@ -22,7 +23,7 @@ def _pactl(*args):
     saida = consultar("pactl", "-f", "json", *args)
     if saida is None:
         raise Erro("Sem resposta do servidor de som" if shutil.which("pactl")
-                   else "Instale o libpulse no PC: sudo pacman -S libpulse")
+                   else ": ".join(filter(None, como_instalar("pactl"))))
     try:
         dados = json.loads(saida, strict=False)
     except ValueError:

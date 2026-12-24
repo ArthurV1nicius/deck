@@ -1,5 +1,6 @@
 """Leitura das respostas dos programas do Linux, sem precisar deles instalados."""
 import json
+import socket
 import subprocess
 import sys
 import tempfile
@@ -91,6 +92,79 @@ class Acoes(unittest.TestCase):
     def test_sem_brave_usa_o_navegador_padrao(self):
         with mock.patch.object(self.a, "achar_brave", side_effect=Erro("x")):
             self.assertEqual(self.a.montar_navegador("https://a.com"), ["xdg-open", "https://a.com"])
+
+
+@unittest.skipIf(apoio.WINDOWS, "só no Linux")
+class Pacotes(unittest.TestCase):
+    """O que falta no PC e como instalar em cada distribuição."""
+    def setUp(self):
+        import acoes_linux
+        import pacotes
+        self.a, self.p = acoes_linux, pacotes
+        pacotes.distribuicao.cache_clear()
+        self.addCleanup(pacotes.distribuicao.cache_clear)
+
+    def em(self, programa, ident, parecida=""):
+        self.p.distribuicao.cache_clear()
+        with mock.patch.object(self.p.platform, "freedesktop_os_release", return_value={"ID": ident, "ID_LIKE": parecida}):
+            return self.p.como_instalar(programa)
+
+    def test_comando_de_cada_distribuicao(self):
+        casos = (("arch", "", "sudo pacman -S libpulse"), ("cachyos", "arch", "sudo pacman -S libpulse"),
+                 ("debian", "", "sudo apt install pulseaudio-utils"), ("fedora", "", "sudo dnf install pulseaudio-utils"),
+                 ("linuxmint", "ubuntu debian", "sudo apt install pulseaudio-utils"),
+                 ("centos", "rhel fedora", "sudo dnf install pulseaudio-utils"),
+                 ("opensuse-tumbleweed", "opensuse suse", "sudo zypper install pulseaudio-utils"))
+        for ident, parecida, comando in casos:
+            with self.subTest(ident):
+                self.assertEqual(self.em("pactl", ident, parecida)[1], comando)
+        self.assertEqual(self.em("adb", "ubuntu", "debian"), ("Falta instalar o adb", "sudo apt install adb"))
+
+    def test_sem_comando_quando_nao_da_para_saber(self):
+        self.assertEqual(self.em("pactl", "nixos"), ("Falta instalar o pactl", None))
+        self.assertEqual(self.em("grim", "arch"), ("Falta instalar o grim", None))
+        self.assertIsNone(self.em("ydotool", "opensuse-leap", "suse opensuse")[1])
+        self.p.distribuicao.cache_clear()
+        with mock.patch.object(self.p.platform, "freedesktop_os_release", side_effect=OSError):
+            self.assertEqual(self.p.como_instalar("adb"), ("Falta instalar o adb", None))
+
+    def test_todo_programa_da_aba_conexao_tem_pacote(self):
+        pedidos = []
+        with mock.patch.object(self.a.shutil, "which", return_value=None), \
+                mock.patch.object(self.p, "como_instalar", lambda p: pedidos.append(p) or ("Falta", "comando")):
+            itens = self.a.diagnostico()["itens"]
+        self.assertEqual(set(pedidos), set(self.p.PACOTES))
+        self.assertEqual([i["comando"] for i in itens[:6]], ["comando"] * 6)
+
+    def atalhos(self, versao, unidade, pasta, soquete=False):
+        """O item dos atalhos com um ydotool e um systemctl de mentira. Devolve também o que o atalho executou."""
+        pasta = Path(pasta)
+        roteiros = {"ydotool": f'[ "$1" = --help ] && exit {int(versao == 0)}\necho "$YDOTOOL_SOCKET $*" > "{pasta}/feito"',
+                    "systemctl": f"exit {0 if unidade else 1}"}
+        for nome, texto in roteiros.items():
+            (pasta / nome).write_text(f"#!/bin/sh\n{texto}\n")
+            (pasta / nome).chmod(0o700)
+        with mock.patch.dict(self.a.os.environ, PATH=f"{pasta}:/usr/bin:/bin", XDG_RUNTIME_DIR=str(pasta),
+                             YDOTOOL_SOCKET=str(pasta / "do-sistema")), socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+            if soquete:
+                s.bind(str(pasta / "do-sistema"))
+            item = next(i for i in self.a.diagnostico()["itens"] if i["nome"] == "Atalhos de teclado")
+            try:
+                self.a.executar({"teclas": "ctrl+c"})
+            except Erro as e:
+                return item, str(e)
+            return item, (pasta / "feito").read_text().strip()
+
+    def test_atalhos_de_teclado(self):
+        with tempfile.TemporaryDirectory() as p:
+            item, feito = self.atalhos(0, True, p)
+            self.assertEqual((item["ok"], item["detalhe"], feito), (False, self.a.YDOTOOL_ANTIGO, self.a.YDOTOOL_ANTIGO))
+            self.assertNotIn("resolver", item, "ligar o serviço não resolveria")
+            self.assertEqual(self.atalhos(1, True, p)[0]["resolver"], "ydotool")
+            self.assertIn("README", self.atalhos(1, False, p)[0]["detalhe"])
+            item, feito = self.atalhos(1, False, p, soquete=True)
+            self.assertTrue(item["ok"])
+            self.assertEqual(feito, f"{p}/do-sistema key 29:1 46:1 46:0 29:0", "o ydotool recebe o serviço que respondeu")
 
 
 @unittest.skipIf(apoio.WINDOWS, "só no Linux")

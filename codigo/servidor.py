@@ -313,7 +313,8 @@ def main():
         print(f"\nPelo cabo USB (abre sozinho no celular):\n\n  {link_usb()}\n", flush=True)
         threading.Thread(target=conexao.vigiar_usb, args=(link_usb,), daemon=True).start()
     elif so_usb:
-        print("Para usar o cabo, instale o adb: sudo pacman -S android-tools", flush=True)
+        from pacotes import como_instalar  # módulo do Linux: no Windows não se chega aqui
+        print("Para usar o cabo:", ". ".join(filter(None, como_instalar("adb"))), flush=True)
     if link := link_wifi():
         print(f"\nPelo Wi-Fi:\n\n  {link}\n", flush=True)
         if shutil.which("qrencode"):

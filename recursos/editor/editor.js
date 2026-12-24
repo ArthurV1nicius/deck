@@ -762,7 +762,7 @@ function conexaoWifi(d) {
       + 'Instale o openssl no PC e reinicie o Deck.'),
     el('div', {class: 'linha'}, el('button', {onclick: () => copiar(d.link)}, 'Copiar endereço'),
       cert && el('button', {onclick: () => mostrarCertificado(cert)}, 'Tirar o aviso…'))),
-  d.qr ? qrCode(d.qr, 200) : nota('Para ver o código aqui, instale o qrencode.'))];
+  d.qr ? qrCode(d.qr, 200) : nota('Para ver o código QR aqui, instale o qrencode. O comando está abaixo, em O que o Deck usa.'))];
 }
 
 const mostrarCertificado = cert => abrirJanela('Tirar o aviso do navegador', 'pergunta', (d, fechar) => d.append(

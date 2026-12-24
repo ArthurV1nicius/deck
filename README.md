@@ -28,17 +28,35 @@ versão anterior, e os seus botões continuam como estão. Até a versão anteri
 
 Cada recurso usa um programa do sistema. Instale só os que quiser; a aba **Conexão** mostra o que falta.
 
-| Para usar | Pacote no Arch |
-| --- | --- |
-| Cabo USB | `android-tools` |
-| Volume e microfone | `wireplumber` |
-| Volume por programa e saídas de som | `libpulse` |
-| Música e Spotify | `playerctl` |
-| Atalhos de teclado | `ydotool`, com o serviço ligado |
-| Código QR do Wi-Fi | `qrencode` |
-| Https no Wi-Fi | `openssl` |
+| Para usar | Arch | Debian, Ubuntu | Fedora | openSUSE |
+| --- | --- | --- | --- | --- |
+| Cabo USB | `android-tools` | `adb` | `android-tools` | `android-tools` |
+| Volume e microfone | `wireplumber` | `wireplumber` | `wireplumber` | `wireplumber` |
+| Volume por programa e saídas de som | `libpulse` | `pulseaudio-utils` | `pulseaudio-utils` | `pulseaudio-utils` |
+| Música e Spotify | `playerctl` | `playerctl` | `playerctl` | `playerctl` |
+| Atalhos de teclado | `ydotool` | `ydotool` | `ydotool` | não tem |
+| Código QR do Wi-Fi | `qrencode` | `qrencode` | `qrencode` | `qrencode` |
+| Https no Wi-Fi | `openssl` | `openssl` | `openssl` | `openssl` |
 
-As mensagens do Deck citam o `pacman`. Em outras distribuições, use o gerenciador de pacotes dela; alguns nomes mudam.
+O Deck reconhece essas distribuições e as que derivam delas, como Manjaro, Linux Mint e Nobara, e mostra o comando certo
+de cada uma. Nas outras ele diz só o nome do programa. Os nomes do openSUSE ainda não foram testados em um de verdade.
+
+### Atalhos de teclado
+
+O `ydotool` precisa ser da versão 1 ou mais nova, com o serviço dele ligado.
+
+- **Arch:** o botão da aba Conexão liga o serviço.
+- **Ubuntu 24.04 e Debian 13:** o pacote deles é o 0.1.8, antigo demais. No Debian 13 há um mais novo no
+  `trixie-backports`.
+- **Fedora:** o serviço é do sistema, e o seu usuário precisa de acesso a ele. Rode `sudo systemctl edit ydotool`, cole
+  as linhas abaixo com o número que `id -u` mostrar no lugar de `1000`, e depois
+  `sudo systemctl enable --now ydotool`. Este caminho ainda não foi testado em um Fedora de verdade.
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/bin/ydotoold --socket-own=1000:1000
+```
 
 ## Windows
 
@@ -145,7 +163,7 @@ codigo/               o que vale para os dois sistemas
   sequencia.py        botões com várias ações
   obs_ws.py           conversa com o OBS
   plataforma.py       escolhe entre os módulos do Linux e os do Windows
-codigo/linux/         o que fala com o Linux
+codigo/linux/         o que fala com o Linux, e o nome dos pacotes de cada distribuição
 codigo/windows/       o mesmo, para o Windows
 recursos/             ícones, logos, botões padrão e modelos de tela
 recursos/celular/     a página do celular

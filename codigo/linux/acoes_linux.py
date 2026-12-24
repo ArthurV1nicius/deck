@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
+import pacotes
 import som_linux as som
 from acoes_comum import TECLAS, criar_apertar, escolha, obs, pasta_perfil, perfis_brave
 from comum import consultar
@@ -339,11 +340,18 @@ def executar(b):
         return mostrar_obs()
     args = montar(b)
     if not shutil.which(args[0]):
-        raise Erro(f"Instale o {args[0]} no PC")
+        raise Erro(pacotes.como_instalar(args[0])[0] + " no PC")
+    ambiente = None
+    if args[0] == "ydotool":
+        if ydotool_antigo():
+            raise Erro(YDOTOOL_ANTIGO)
+        # O ydotool só procura o serviço na pasta da sessão; o que é do sistema responde em outro lugar.
+        if soquete := soquete_ydotool():
+            ambiente = {**os.environ, "YDOTOOL_SOCKET": soquete}
     # Arquivo em vez de pipe: um programa aberto pelo deck nunca trava na saída.
     with tempfile.TemporaryFile() as saida:
         p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=saida,
-                             stderr=saida, start_new_session=True, cwd=Path.home())
+                             stderr=saida, start_new_session=True, cwd=Path.home(), env=ambiente)
         try:
             codigo = p.wait(timeout=1.5)
         except subprocess.TimeoutExpired:
@@ -444,7 +452,16 @@ def achar_icone(app):
 
 
 # --- diagnóstico ------------------------------------------------------------
-def ydotool_ligado():
+YDOTOOL_ANTIGO = "O ydotool desta distribuição é antigo. Os atalhos precisam da versão 1 ou mais nova"
+
+
+def ydotool_antigo():
+    """Até a versão 0.2 as teclas eram escritas de outro jeito. Ela sai com erro ao mostrar a ajuda; a atual, não."""
+    return consultar("ydotool", "--help") is None
+
+
+def soquete_ydotool():
+    """Onde o serviço do ydotool está respondendo, ou None se estiver parado ou não aceitar este usuário."""
     caminhos = [os.environ.get("YDOTOOL_SOCKET"),
                 f"{os.environ.get('XDG_RUNTIME_DIR', '/nada')}/.ydotool_socket",
                 "/tmp/.ydotool_socket"]
@@ -452,10 +469,21 @@ def ydotool_ligado():
         for c in filter(None, caminhos):
             try:
                 s.connect(c)
-                return True
+                return c
             except OSError:
                 continue
-    return False
+    return None
+
+
+def ver_atalhos():
+    """(ok, detalhe, o que mais vai no item) dos atalhos de teclado."""
+    if ydotool_antigo():
+        return False, YDOTOOL_ANTIGO, {}
+    if soquete_ydotool():
+        return True, "Serviço do ydotool ligado", {}
+    if consultar("systemctl", "--user", "cat", "ydotool.service") is None:
+        return False, "Falta ligar o serviço do ydotool. O README diz como, em Atalhos de teclado", {}
+    return False, "O serviço do ydotool está parado", {"resolver": "ydotool"}
 
 
 def diagnostico():
@@ -463,20 +491,22 @@ def diagnostico():
     def item(nome, ok, detalhe, **extra):
         return {"nome": nome, "ok": ok, "detalhe": detalhe, **extra}
 
-    def pacote(nome, programa, pac):
+    def pacote(nome, programa):
         if shutil.which(programa):
-            return item(nome, True, f"{pac} instalado")
-        return item(nome, False, f"Falta instalar o {pac}", comando=f"sudo pacman -S {pac}")
-    itens = [pacote("Cabo USB", "adb", "android-tools"),
-             pacote("Volume e microfone", "wpctl", "wireplumber"),
-             pacote("Volume por aplicativo e saídas", "pactl", "libpulse"),
-             pacote("Música e Spotify", "playerctl", "playerctl")]
-    teclado = pacote("Atalhos de teclado", "ydotool", "ydotool")
+            return item(nome, True, f"{programa} instalado")
+        aviso, comando = pacotes.como_instalar(programa)
+        return item(nome, False, aviso, **{"comando": comando} if comando else {})
+    itens = [pacote("Cabo USB", "adb"),
+             pacote("Volume e microfone", "wpctl"),
+             pacote("Volume por aplicativo e saídas", "pactl"),
+             pacote("Música e Spotify", "playerctl")]
+    teclado = pacote("Atalhos de teclado", "ydotool")
     if teclado["ok"]:
-        teclado = (item("Atalhos de teclado", True, "Serviço do ydotool ligado") if ydotool_ligado()
-                   else item("Atalhos de teclado", False, "O serviço do ydotool está parado",
-                             resolver="ydotool"))
+        ok, detalhe, extra = ver_atalhos()
+        teclado = item("Atalhos de teclado", ok, detalhe, **extra)
     itens.append(teclado)
+    if not (qr := pacote("Código QR do Wi-Fi", "qrencode"))["ok"]:
+        itens.append({**qr, "ok": None})  # sem ele o endereço ainda pode ser copiado
     try:
         obs.pedir("GetVersion")
         itens.append(item("OBS Studio", True, "Conectado"))
@@ -504,5 +534,5 @@ def resolver(qual):
     if r.returncode:
         raise Erro((r.stderr.strip().splitlines() or ["Não consegui ligar o serviço"])[-1][:160])
     time.sleep(2.5)  # o serviço espera 2 s antes de abrir
-    if not ydotool_ligado():
+    if not soquete_ydotool():
         raise Erro("O serviço ligou, mas não respondeu. Falta permissão de teclado (/dev/uinput)")
