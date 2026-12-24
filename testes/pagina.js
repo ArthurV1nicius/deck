@@ -171,7 +171,7 @@ const ler = () => JSON.parse(fs.readFileSync(arquivo, 'utf8'));
     await campo('segundos').press('Tab');
     await campo('addPasso').click();
     await janela().locator('[data-chave=comando]').click();
-    await janela().locator('.lado input').fill(`touch '${pasta}/acionado'`);
+    await janela().locator('.lado input').fill(`echo x > "${path.join(pasta, 'acionado')}"`);
     await janela().getByRole('button', {name: 'Usar', exact: true}).click();
     await espera(() => p.locator('.passos .item').allInnerTexts(),
       ['Atalho Ctrl + Shift + K', 'Esperar 0,2 s', 'Executar comando']);

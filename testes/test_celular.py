@@ -13,18 +13,19 @@ import apoio
 from apoio import botao
 
 
-@unittest.skipUnless(apoio.tem_navegador() and not apoio.WINDOWS, "falta o Playwright")
+@unittest.skipUnless(apoio.tem_navegador(), "falta o Playwright")
 class Celular(unittest.TestCase):
     def test_uso_completo(self):
-        with tempfile.TemporaryDirectory(prefix="deck-celular-") as pasta:
+        with tempfile.TemporaryDirectory(prefix="deck-celular-", ignore_cleanup_errors=True) as pasta:
             pasta = Path(pasta)
-            faz = lambda x, y, nome, **mais: botao(x, y, comando=f"echo x >> '{pasta}/{nome}'") | {"nome": nome} | mais
+            escrever = lambda nome: f'echo x >> "{pasta / nome}"'
+            faz = lambda x, y, nome, **mais: botao(x, y, comando=escrever(nome)) | {"nome": nome} | mais
             paginas = [
                 {"nome": "Principal", "botoes": [
                     faz(0, 0, "toque"), faz(2, 0, "segura", segurar=True), faz(4, 0, "repete", repetir=True),
                     botao(6, 0, tela="p1") | {"nome": "Pasta"},
-                    botao(8, 0, passos=[{"espera": 0.1}, {"comando": f"echo x >> '{pasta}/passo'"}, {"espera": 30},
-                                        {"comando": f"echo x >> '{pasta}/nunca'"}]) | {"nome": "Várias"}]},
+                    botao(8, 0, passos=[{"espera": 0.1}, {"comando": escrever("passo")}, {"espera": 30},
+                                        {"comando": escrever("nunca")}]) | {"nome": "Várias"}]},
                 {"nome": "Música", "programas": ["spotify"], "botoes": [
                     {"x": 0, "y": 0, "painel": "spotify", "w": 4, "h": 6}, botao(4, 0, spotify="tocar") | {"nome": "Play"}]},
                 {"nome": "Som", "botoes": [{"x": 0, "y": 0, "painel": "volumes", "w": 6, "h": 6},
@@ -34,15 +35,16 @@ class Celular(unittest.TestCase):
                                           {"x": 0, "y": 3, "painel": "relogio", "w": 5, "h": 3}]},
                 {"nome": "Dentro", "id": "p1", "pasta": True, "botoes": [faz(0, 0, "dentro")]}]
             env = apoio.ambiente(pasta)
-            dados = Path(env["XDG_CONFIG_HOME"]) / "deck"
+            dados = pasta / "dados/deck"
             dados.mkdir(parents=True)
             (dados / ".token").write_text("chave-antiga")  # a que todos os celulares usavam até a versão anterior
-            adb = pasta / "programas/adb"  # sem nenhum celular; com ele o Deck mostra o link do cabo
-            adb.write_text("#!/bin/sh\nexit 1\n")
-            adb.chmod(0o700)
+            if not apoio.WINDOWS:  # lá o link do cabo sempre aparece; aqui, só com o adb
+                adb = pasta / "programas/adb"  # sem nenhum celular
+                adb.write_text("#!/bin/sh\nexit 1\n")
+                adb.chmod(0o700)
             (dados / "botoes.json").write_text(json.dumps({"novidades": 4, "paginas": paginas}), encoding="utf-8")
             url = f"http://localhost:{env['DECK_PORTA']}/"
-            deck = subprocess.Popen([sys.executable, str(apoio.RAIZ / "deck.py"), "--usb"], env=env,
+            deck = subprocess.Popen([sys.executable, "-X", "utf8", str(apoio.RAIZ / "deck.py"), "--usb"], env=env,
                                     stdout=subprocess.PIPE, encoding="utf-8")
             try:
                 for _ in range(100):

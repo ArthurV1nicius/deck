@@ -1,0 +1,12 @@
+# O que o Deck usa no Windows, além do Python 3.11 ou mais novo. No Linux não é preciso instalar nada disto.
+comtypes
+cryptography
+psutil
+pycaw
+segno
+winrt-runtime
+winrt-Windows.Foundation
+winrt-Windows.Foundation.Collections
+winrt-Windows.Media
+winrt-Windows.Media.Control
+winrt-Windows.Storage.Streams

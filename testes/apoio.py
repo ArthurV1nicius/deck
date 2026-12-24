@@ -40,6 +40,8 @@ NODE = shutil.which("node")
 @functools.lru_cache
 def tem_navegador():
     """Se dá para testar as páginas em um navegador de verdade: Node.js com o Playwright."""
+    if WINDOWS and not os.environ.get("CI"):
+        return False  # abrir o Deck registra o início com o PC, e isso mudaria o do seu Deck
     return bool(NODE) and not subprocess.run([NODE, "-e", "require('playwright')"], cwd=RAIZ, capture_output=True).returncode
 
 
@@ -52,6 +54,9 @@ def rodar_navegador(roteiro, *args):
 
 def ambiente(pasta, **mais):
     """Para abrir o Deck em outro processo sem alcançar o serviço, o celular no cabo nem os programas de verdade."""
+    portas = {"DECK_PORTA": _porta_livre(), "DECK_PORTA_PROGRAMA": _porta_livre()}
+    if WINDOWS:
+        return {**os.environ, "APPDATA": str(Path(pasta) / "dados"), **portas, **mais}
     programas = Path(pasta) / "programas"
     programas.mkdir()
     for nome in ("sh", "touch"):
@@ -59,8 +64,7 @@ def ambiente(pasta, **mais):
     fora = ("DBUS_", "WAYLAND_", "HYPRLAND_", "XDG_", "DISPLAY", "PULSE_", "PIPEWIRE_")
     limpo = {k: v for k, v in os.environ.items() if not k.startswith(fora)}
     return {**limpo, "PATH": str(programas), "HOME": str(pasta), "XDG_RUNTIME_DIR": str(pasta),
-            "XDG_CONFIG_HOME": str(Path(pasta) / "dados"), "DECK_PORTA": _porta_livre(),
-            "DECK_PORTA_PROGRAMA": _porta_livre(), **mais}
+            "XDG_CONFIG_HOME": str(Path(pasta) / "dados"), **portas, **mais}
 
 
 def botao(x=0, y=0, **acao):
