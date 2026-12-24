@@ -60,9 +60,18 @@ ExecStart=/usr/bin/ydotoold --socket-own=1000:1000
 
 ## Windows
 
-O código foi escrito para o Windows 10 e 11 e para vir em um instalador, que **não está nesta pasta**. Ele traz o
-Python e os pacotes que o Deck usa: `comtypes`, `pycaw`, `psutil`, `segno`, `cryptography` e os módulos de
-mídia do `winrt`.
+O código foi escrito para o Windows 10 e 11 e para vir em um instalador, que **não está nesta pasta**. Sem ele, instale o
+Python 3.11 ou mais novo e, na pasta do Deck, os pacotes que ele usa:
+
+```bash
+python -m pip install -r requisitos-windows.txt
+```
+
+Depois abra o editor. O Deck liga junto e passa a iniciar com o PC; dá para desligar isso na aba **Conexão**.
+
+```bash
+python deck.py --programa
+```
 
 ## Conectar o celular
 
@@ -190,8 +199,9 @@ O Deck usa só a biblioteca padrão do Python, e as páginas não usam nenhuma b
 python3 -m unittest discover -s testes
 ```
 
-Não é preciso instalar nada, mas os testes do editor são pulados sem o Node.js, e o que usa o editor em um navegador de
-verdade também precisa do Playwright (`npm install -g playwright`, com o `NODE_PATH` apontando para a pasta global). Os
-testes usam uma pasta temporária e portas livres, então não mexem nos seus botões nem em um Deck aberto.
+Não é preciso instalar nada, mas os testes do editor são pulados sem o Node.js, e os que usam as páginas em um navegador
+de verdade também precisam do Playwright (`npm install -g playwright`, com o `NODE_PATH` apontando para a pasta global).
+Os testes usam uma pasta temporária e portas livres, então não mexem nos seus botões nem em um Deck aberto.
 
-Eles não cobrem um celular de verdade, o cabo USB nem os módulos do Windows.
+A cada envio, o GitHub roda todos no Ubuntu e no Windows (`.github/workflows/testes.yml`). As máquinas dele não têm placa de
+som, celular, OBS nem player de música: nessas partes os testes só conferem que o Deck responde sem travar.

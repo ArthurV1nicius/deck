@@ -56,7 +56,7 @@ def ambiente(pasta, **mais):
     """Para abrir o Deck em outro processo sem alcançar o serviço, o celular no cabo nem os programas de verdade."""
     portas = {"DECK_PORTA": _porta_livre(), "DECK_PORTA_PROGRAMA": _porta_livre()}
     if WINDOWS:
-        return {**os.environ, "APPDATA": str(Path(pasta) / "dados"), **portas, **mais}
+        return {**os.environ, "USERPROFILE": str(pasta), "APPDATA": str(Path(pasta) / "dados"), **portas, **mais}
     programas = Path(pasta) / "programas"
     programas.mkdir()
     for nome in ("sh", "touch"):

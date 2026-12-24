@@ -24,7 +24,6 @@ class Windows(unittest.TestCase):
 
     def test_diagnostico(self):
         itens = {i["nome"]: i for i in self.a.diagnostico()["itens"]}
-        print("\n", *(f"{i['nome']}: {i['ok']}, {i['detalhe']}\n" for i in itens.values()))
         self.assertTrue(itens["Aplicativos"]["ok"], itens["Aplicativos"])
         self.assertTrue(all(i["detalhe"] for i in itens.values()))
 
@@ -49,7 +48,6 @@ class Windows(unittest.TestCase):
         self.sistema.ler()
         time.sleep(1.1)  # o uso é medido entre duas leituras
         d = self.sistema.ler()
-        print("\n", d)
         self.assertTrue(0 <= d["cpu"]["uso"] <= 100)
         self.assertTrue(d["cpu"]["nome"])
         self.assertTrue(0 < d["memoria"]["usada"] < d["memoria"]["total"])
@@ -60,15 +58,15 @@ class Windows(unittest.TestCase):
                     self.a.ler_estado, self.a.ler_spotify):
             with self.subTest(ler.__name__):
                 try:
-                    print("\n", ler.__name__, ler())
+                    ler()
                 except Erro as e:
                     self.assertNotIn("Falta uma parte", str(e))
-                    print("\n", ler.__name__, "Erro:", e)
 
     def test_comandos(self):
         self.a.executar({"comando": "exit 0"})
-        with self.assertRaisesRegex(Erro, "^motivo com acentuação$"):
-            self.a.executar({"comando": "echo motivo com acentuação& exit 3"})
+        # Sem "ã": o terminal do Windows em inglês não tem essa letra; o do Windows em português tem.
+        with self.assertRaisesRegex(Erro, "^nao é público$"):
+            self.a.executar({"comando": "echo nao é público& exit 3"})
         with self.assertRaisesRegex(Erro, "código 3"):
             self.a.executar({"comando": "exit 3"})
         for ruim in ({"abrir": r"C:\nao\existe.txt"}, {"app": "nao-existe"}, {"teclas": "ctrl+nada"}):
