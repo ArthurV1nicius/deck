@@ -42,13 +42,43 @@ const iconeApp = id => {
   return iconesApps.get(id);
 };
 
-/** Qualquer imagem vira um PNG de 128 pontos, que o celular carrega rápido. Devolve o nome para usar no botão. */
-async function guardarImagem(url) {
+// Capas dos jogos: {número do jogo e versão da capa: promessa do endereço dela}
+const capasJogos = new Map(), capasProntas = new Map();
+function capaDoJogo(j) {
+  const k = `${j.id}-${j.capa}`;
+  if (!capasJogos.has(k)) capasJogos.set(k, !j.capa ? Promise.resolve('')
+    : baixar('/api/capa-jogo?id=' + j.id).catch(() => '').then(url => { capasProntas.set(k, url); return url }));
+  return capasJogos.get(k);
+}
+
+/** A capa, se já chegou. Se não, pede e desenha de novo quando chegar. */
+function capaPronta(j) {
+  const k = `${j.id}-${j.capa}`;
+  if (j.capa && !capasJogos.has(k)) capaDoJogo(j).then(url => url && redesenhar());
+  return capasProntas.get(k) || '';
+}
+
+/** Jogos da Steam. Lidos de novo a cada vez: a pessoa pode ter acabado de instalar um. */
+async function listarJogos() {
+  const {jogos, aviso} = await api('/api/jogos', undefined, 20000);
+  doc.catalogo.jogos = jogos;
+  return aviso;
+}
+
+/** Qualquer imagem vira um PNG de 128 pontos, que o celular carrega rápido. Devolve o nome para usar no botão.
+    recortar: a imagem enche o quadrado, de cantos redondos, em vez de aparecer inteira. */
+async function guardarImagem(url, recortar = false) {
   const i = new Image(), c = el('canvas', {width: 128, height: 128});
   i.src = url;
   try { await i.decode() } catch { throw new Erro('Não consegui abrir esta imagem') }
-  const w = i.naturalWidth || 128, h = i.naturalHeight || 128, e = 128 / Math.max(w, h), p = c.getContext('2d');
+  const w = i.naturalWidth || 128, h = i.naturalHeight || 128, p = c.getContext('2d');
+  const e = 128 / Math[recortar ? 'min' : 'max'](w, h);
   p.imageSmoothingQuality = 'high';
+  if (recortar && p.roundRect) {
+    p.beginPath();
+    p.roundRect(0, 0, 128, 128, 26);
+    p.clip();
+  }
   p.drawImage(i, (128 - w * e) / 2, (128 - h * e) / 2, w * e, h * e);
   return (await api('/api/icone', {png: c.toDataURL('image/png').split(',')[1]})).icone;
 }
@@ -57,6 +87,12 @@ async function guardarIconeApp(id) {
   const url = await iconeApp(id);
   if (!url) throw new Erro('Não encontrei o ícone deste aplicativo');
   return guardarImagem(url);
+}
+
+async function guardarCapaJogo(id) {
+  const j = doc.catalogo.jogos.find(j => j.id === id), url = j && await capaDoJogo(j);
+  if (!url) throw new Erro('Este jogo não tem capa');
+  return guardarImagem(url, true);
 }
 
 /** Aplicativos instalados, buscados uma vez. */
@@ -156,17 +192,18 @@ class Lista {
   }
 }
 
-/** Troca a figura da linha pelo ícone do aplicativo quando ela aparecer na tela. */
+/** Troca a figura da linha por uma imagem do PC quando ela aparecer na tela. */
+const figuras = new WeakMap();  // {linha: função que busca a imagem}
 const aoAparecer = new IntersectionObserver(vistas => vistas.filter(v => v.isIntersecting).forEach(async v => {
   aoAparecer.unobserve(v.target);
-  const url = await iconeApp(v.target.dataset.app);
+  const url = await figuras.get(v.target)();
   if (url) v.target.firstChild.replaceWith(el('img', {src: url, alt: ''}));
 }));
-function mostrarIconeApp(linha, app) {
-  if (!app?.icone) return;
-  linha.dataset.app = app.id;
+function mostrarFigura(linha, buscar) {
+  figuras.set(linha, buscar);
   aoAparecer.observe(linha);
 }
+const mostrarIconeApp = (linha, app) => app?.icone && mostrarFigura(linha, () => iconeApp(app.id));
 
 /** Categorias à esquerda, opções à direita. mostrar(chave, j) preenche j.lado; j.escolher(valor) marca a escolha.
     confirmar(valor) pode trocar a resposta ou devolver null para continuar escolhendo. */
@@ -228,12 +265,29 @@ function listaDeApps(j, valor, atual = null, soComIcone = false) {
   busca.focus();
 }
 
+function listaDeJogos(j, atual) {
+  const lista = j.lista(), busca = campoDeBusca('Buscar nos jogos instalados', ver);
+  let vazio = 'Procurando os jogos…';
+  function ver() {
+    const q = norma(busca.value), achados = doc.catalogo.jogos.filter(x => norma(x.nome).includes(q));
+    lista.limpar();
+    j.escolher(null);
+    for (const x of achados)
+      mostrarFigura(lista.linha(x.nome, abrirJogo(x.id), simbolo('controle'), '', x.id === atual), () => capaDoJogo(x));
+    if (!achados.length) lista.aviso(doc.catalogo.jogos.length ? 'Nenhum jogo com esse nome.' : vazio);
+  }
+  j.lado.append(busca, lista.e);
+  ver();
+  j.buscar(listarJogos(), aviso => { vazio = aviso; ver() }, lista);
+  busca.focus();
+}
+
 // --- ação ---
 /** b: botão atual ({} se for novo). emSequencia: para dentro de "Várias ações". Devolve {valor, nome}. */
 function escolherAcao(b, emSequencia = false) {
   const k = chaveAcao(b), cat = doc.catalogo;
   const categorias = CATEGORIAS.filter(c => !emSequencia || !['painel', 'passos'].includes(c[0]));
-  const inicial = daLista(b).categoria || (['saida', 'som_app'].includes(k) ? 'som' : k) || 'app';
+  const inicial = daLista(b).categoria || (['saida', 'som_app'].includes(k) ? 'som' : jogoDe(b) ? 'jogo' : k) || 'app';
   const pode = a => emSequencia || mesma(b, a) || !repetida(doc.pagina.botoes, a);
   const figuraSom = s => ladrilhoEl(logoDe(s.nome) || 'nota');
 
@@ -269,7 +323,7 @@ function escolherAcao(b, emSequencia = false) {
   }
 
   function campo(j, chave, titulo, exemplo, texto, extra = null) {
-    const c = el('input', {value: k === chave ? b[chave] : '', placeholder: exemplo, spellcheck: 'false', autofocus: true,
+    const c = el('input', {value: k === chave && !jogoDe(b) ? b[chave] : '', placeholder: exemplo, spellcheck: 'false', autofocus: true,
       oninput: mudou, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); j.confirmar() } }});
     function mudou() {
       let v = c.value.trim();
@@ -310,6 +364,7 @@ function escolherAcao(b, emSequencia = false) {
       }
       j.escolher({passos});
     },
+    jogo: j => listaDeJogos(j, jogoDe(b)),
     app: j => listaDeApps(j, a => ({app: a.id}), k === 'app' ? cat.app(b.app)?.id : null),
     navegador: j => campo(j, 'navegador', 'Endereço do site', 'https://www.exemplo.com',
       'Deixe vazio para abrir só o navegador.'),

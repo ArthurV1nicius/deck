@@ -109,7 +109,7 @@ dialog::backdrop{background:rgb(10 16 26/.5)}
 dialog footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:2px}
 dialog footer .nota{margin-right:auto}
 dialog label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}dialog label input{font-weight:400}
-.escolha{width:min(780px,calc(100vw - 32px));height:min(600px,calc(100vh - 32px))}
+.escolha{width:min(780px,calc(100vw - 32px));height:min(640px,calc(100vh - 32px))}
 .larga{width:min(900px,calc(100vw - 32px))}.media{height:min(560px,calc(100vh - 32px))}
 .colunas{flex:1;min-height:0;display:grid;grid-template-columns:206px minmax(0,1fr);gap:16px}
 .colunas nav{display:flex;flex-direction:column;gap:2px;overflow-y:auto}

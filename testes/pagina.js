@@ -228,6 +228,35 @@ const ler = () => JSON.parse(fs.readFileSync(arquivo, 'utf8'));
     await espera(() => campo('nome').inputValue(), 'Documentos');
   });
 
+  await etapa('jogos da Steam', async () => {
+    const jogos = [{id: '570', nome: 'Dota 2', capa: '1a'}, {id: '400', nome: 'Portal'}, {id: '620', nome: 'Portal 2', capa: '2b'}];
+    await p.route('**/api/jogos', r => r.fulfill({json: {jogos}}));
+    await p.route('**/api/capa-jogo?*', r => r.fulfill({path: path.join(__dirname, 'capa.png')}));
+    await p.locator('[data-tela="2"]').click();
+    const escolher = async (busca, nome) => {
+      await p.locator('.vago').first().click();
+      await janela().locator('[data-chave=jogo]').click();
+      await janela().getByRole('option', {name: 'Dota 2'}).waitFor();
+      await janela().locator('.lado input').fill(busca);
+      await janela().getByRole('option', {name: nome, exact: true}).click();
+      await janela().getByRole('button', {name: 'Usar', exact: true}).click();
+      await espera(() => campo('nome').inputValue(), nome);
+      return p.evaluate(() => doc.botao);
+    };
+    const com = await escolher('dota', 'Dota 2'), sem = await escolher('portal', 'Portal');
+    assert.equal(com.abrir, 'steam://rungameid/570');
+    assert.match(com.icone, /^img:[0-9a-f]{16}\.png$/, 'a capa vira o ícone');
+    assert.equal(sem.icone, 'steam', 'sem capa, o logo da Steam');
+    await p.locator('#opcoes').getByText('Abrir jogo: Portal').waitFor();
+    await campo('trocarAcao').click();  // já abre na lista de jogos, com o atual marcado
+    await janela().locator('[aria-selected=true]', {hasText: 'Portal'}).waitFor();
+    await janela().getByRole('option', {name: 'Portal 2'}).click();
+    await janela().getByRole('button', {name: 'Usar', exact: true}).click();
+    await espera(() => campo('nome').inputValue(), 'Portal 2');  // o nome e a imagem acompanham
+    assert.match((await p.evaluate(() => doc.botao)).icone, /^img:/);
+    for (let i = 0; i < 3; i++) await p.locator('#desfazer').click();
+  });
+
   await etapa('cada modelo e cada peça', async () => {
     await p.locator('#nova-tela').click();
     const modelos = await janela().locator('.modelos button').count();

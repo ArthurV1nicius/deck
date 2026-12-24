@@ -31,6 +31,7 @@ import conexao
 import config
 import foco
 import grade
+import jogos
 import navegadores
 import sequencia
 from acoes_comum import TECLAS, validar_acao
@@ -253,6 +254,10 @@ class Programa(BaseHTTPRequestHandler):
                     "paineis": {**grade.PAINEIS, "cenas": grade.CENAS}})
             elif url.path == "/api/apps":
                 self.responder(200, acoes.listar_apps())
+            elif url.path == "/api/jogos":
+                self.responder(200, jogos.listar())
+            elif url.path == "/api/capa-jogo":
+                self.responder(200, *jogos.ler_capa(campo("id")))
             elif url.path == "/api/navegadores":
                 self.responder(200, navegadores.para_o_editor(acoes.instalados, acoes.navegador_padrao))
             elif url.path == "/api/saidas":

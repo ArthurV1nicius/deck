@@ -84,6 +84,13 @@ def pastas_apps():
     return [d / "applications" for d in dirs]
 
 
+def pastas_steam():
+    """Onde a Steam pode estar: pacote comum, Flatpak ou Snap."""
+    return [Path.home() / p for p in (".steam/steam", ".local/share/Steam",
+                                      ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+                                      "snap/steam/common/.local/share/Steam")]
+
+
 def achar_desktop(ids):
     for i in ids:
         for d in pastas_apps():

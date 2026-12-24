@@ -19,6 +19,7 @@ import clima
 import conexao
 import config
 import foco
+import jogos
 import navegadores
 import programa
 import sequencia
@@ -33,7 +34,7 @@ CELULAR = RECURSOS / "celular"
 PAGINA = {"/": (CELULAR / "index.html", "text/html"), "/estilo.css": (CELULAR / "estilo.css", "text/css"),
           "/icones.js": (RECURSOS / "icones.js", "text/javascript"),
           **{f"/{n}.js": (CELULAR / f"{n}.js", "text/javascript") for n in
-             ("base", "botoes", "telas", "obs", "som", "pc", "clima", "spotify", "principal")}}
+             ("base", "botoes", "telas", "obs", "som", "pc", "clima", "jogos", "spotify", "principal")}}
 
 
 @functools.lru_cache(maxsize=None)
@@ -58,6 +59,11 @@ def tela_do_programa(paginas, nomes):
         if any(nomes & acoes.nomes_janela(x) for x in p.get("programas", [])):
             return i
     return None
+
+
+def mostra_jogos():
+    """O celular só vê e abre os jogos se alguma tela tiver o painel deles."""
+    return any(b.get("painel") == "jogos" for p in config.ler_config()["paginas"] for b in p["botoes"])
 
 
 def versao_pagina():
@@ -248,6 +254,10 @@ class Celular(BaseHTTPRequestHandler):
                 cidade = next((b["cidade"] for p in config.ler_config()["paginas"] for b in p["botoes"]
                                if b.get("painel") == "clima" and b.get("cidade", {}).get("nome") == nome), None)
                 self.responder(200, clima.ler(cidade) if cidade else {"erro": "Escolha a cidade no editor do Deck"})
+            elif self.path == "/api/jogos" and mostra_jogos():
+                self.responder(200, jogos.listar())
+            elif (n := re.fullmatch(r"/capa-jogo/(\d{1,10})-[0-9a-f]+", self.path)) and mostra_jogos():
+                self.responder(200, *jogos.ler_capa(n[1]))
             elif self.path == "/api/foco":
                 dados, versao = config.ler_com_versao()
                 vez, nomes = foco.atual()
@@ -297,6 +307,8 @@ class Celular(BaseHTTPRequestHandler):
             if self.path.startswith("/som/saida/"):
                 som.trocar_saida(unquote(self.path[11:]))
                 return self.responder(200, {"ok": True})
+            if (n := re.fullmatch(r"/jogo/(\d{1,10})", self.path)) and mostra_jogos():
+                return self.responder(200, uma_vez(toque, lambda: jogos.abrir(n[1])))
             if n := re.fullmatch(r"/sequencia/parar/(\d{1,9})", self.path):
                 sequencia.parar(int(n[1]))
                 return self.responder(200, {"ok": True})

@@ -173,6 +173,17 @@ def nomes_janela(app):
     return {n.casefold() for n in nomes if n}
 
 
+def pastas_steam():
+    """Onde a Steam pode estar: a pasta que ela anota ao ser instalada, ou a de costume."""
+    pastas = []
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
+            pastas.append(Path(winreg.QueryValueEx(k, "SteamPath")[0]))
+    except OSError:
+        pass
+    return pastas + [Path(os.environ[v]) / "Steam" for v in ("ProgramFiles(x86)", "ProgramFiles") if v in os.environ]
+
+
 def achar_icone(app):
     """Imagem do ícone de um aplicativo instalado, ou None."""
     pasta = DADOS / "icones-apps"

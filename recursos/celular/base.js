@@ -76,14 +76,14 @@ async function entrar() {
   chave = ''; // o servidor responde como conectar
 }
 
-// Ícones em imagem, enviados pelo programa do PC.
+// Imagens que vêm do PC: ícones dos botões e capas dos jogos.
 const imagens = new Map();
 
-function imagemDe(nome) {
+function imagemDe(nome, onde = '/icone/') {
   if (!imagens.has(nome))
     imagens.set(
       nome,
-      fetch('/icone/' + nome, {headers: {'X-Token': chave}})
+      fetch(onde + nome, {headers: {'X-Token': chave}})
         .then(r => (r.ok ? r.blob() : Promise.reject()))
         .then(b => URL.createObjectURL(b))
         .catch(() => {

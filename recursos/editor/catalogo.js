@@ -18,6 +18,7 @@ const PAINEIS = {
   rede: ['rede', 'Rede: download e upload', 'O medidor de rede'],
   relogio: ['relogio', 'Relógio', 'O relógio'],
   clima: ['nuvem', 'Clima', 'O clima'],
+  jogos: ['controle', 'Jogos da Steam', 'A lista de jogos'],
 };
 const NOTAS = {
   spotify: 'Baixo, ele mostra capa, música e andamento. Com mais altura, mostra também o tempo e o volume.',
@@ -29,6 +30,8 @@ const NOTAS = {
   video: 'Temperatura, watts e VRAM só aparecem se a sua placa informar.',
   relogio: 'Usa a hora do celular.',
   clima: 'Com mais altura, mostra as próximas horas e os próximos dias.',
+  jogos: 'Mostra os jogos instalados neste PC, os últimos jogados primeiro. Um toque abre o jogo, e a lista rola para '
+    + 'cima.',
   cenas: 'Os nomes vêm direto do OBS. Se houver mais cenas do que espaço, o celular cria outra tela com todas.',
 };
 const AZUL = '#1d5fbf', VERDE = '#1c7a35', ROXO = '#5145cd', LARANJA = '#c2410c', PETROLEO = '#0e7490',
@@ -47,6 +50,7 @@ const LISTAS = {
     opcao('Relógio digital', 'relogio', {painel: 'relogio', estilo: 'digital'}),
     opcao('Relógio de ponteiro', 'relogio', {painel: 'relogio', estilo: 'ponteiro'}),
     opcao('Clima da sua cidade', 'nuvem', {painel: 'clima'}),
+    ...paineis('jogos'),
     opcao('Player do Spotify', 'nota', {painel: 'spotify'}),
     opcao('Painel da live', 'live', {painel: 'obs'})],
   som: [
@@ -114,7 +118,7 @@ const EM_SEQUENCIA = {
 };
 const CATEGORIAS = [
   ['tela', 'Abrir tela ou pasta', 'pasta'], ['passos', 'Várias ações', 'raio'], ['painel', 'Painéis', 'sistema'],
-  ['app', 'Aplicativo', 'abrir'], ['navegador', 'Site', 'globo'], ['teclas', 'Atalho de teclado', 'janelas'],
+  ['app', 'Aplicativo', 'abrir'], ['jogo', 'Jogo da Steam', 'controle'], ['navegador', 'Site', 'globo'], ['teclas', 'Atalho de teclado', 'janelas'],
   ['som', 'Som e microfone', 'mais'], ['midia', 'Mídia', 'tocar'], ['janela', 'Janelas e sistema', 'maximizar'],
   ['spotify', 'Spotify', 'nota'], ['obs', 'OBS', 'live'], ['abrir', 'Arquivo ou pasta', 'pasta'],
   ['comando', 'Comando', 'cena']];
@@ -134,7 +138,7 @@ const SIMBOLOS = {
   gravar: 'Gravar', cena: 'Monitor', camera: 'Câmera', abrir: 'Abrir', nota: 'Música', expandir: 'Tela cheia',
   maximizar: 'Maximizar', minimizar: 'Minimizar', mintudo: 'Minimizar tudo', fechar: 'Fechar', captura: 'Captura',
   janelas: 'Janelas', saida: 'Fone de ouvido', sistema: 'Processador', memoria: 'Memória', termometro: 'Termômetro',
-  disco: 'Disco', raio: 'Raio', espera: 'Espera', relogio: 'Relógio'};
+  disco: 'Disco', raio: 'Raio', espera: 'Espera', relogio: 'Relógio', controle: 'Controle'};
 const EMOJIS = ('🎮 🎧 🎵 🎬 🎤 🎙 📷 📸 🔴 🟢 ⭐ ❤ 🔥 💡 🔔 🔕 💬 📞 📧 📅 📌 📎 📝 📚 📁 💾 💻 🖥 🖨 🖱 🏠 🏫 💼 🛒 💰 📈 🔍 🔒 '
   + '🔑 🛠 🧪 🚀 🤖 👾 🕹 🏆 ⚽ ☕ 🍕 😀 😎 😂 👍 👎 👏 🙏 🎉 ✅ ❌ ⏰ ⏳ 🌙 🌐 🔋').split(' ');
 const POPULARES = ('spotify discord steam obsstudio brave whatsapp youtube telegram twitch instagram netflix firefox '
@@ -207,6 +211,10 @@ function nomeIcone(i) {
   return tem(SIMBOLOS, i) ? SIMBOLOS[i] : tem(TITULOS, i) ? TITULOS[i] : tem(L, i) ? capitalizar(i) : i;
 }
 
+/** Um botão de jogo abre o endereço dele na Steam. jogoDe diz o número do jogo, ou undefined. */
+const abrirJogo = id => ({abrir: 'steam://rungameid/' + id});
+const jogoDe = b => /^steam:\/\/rungameid\/(\d+)$/.exec(b.abrir)?.[1];
+
 const chaveAcao = b => ACOES.find(k => k in b);
 
 function mesma(b, a) {
@@ -231,7 +239,7 @@ const nomeDaFonte = b => b.fonte && b.fonte.length <= 16 ? b.fonte : '';
 /** Nomes que dependem do PC: aplicativos instalados, saídas de som e as telas do usuário. */
 class Catalogo {
   constructor() {
-    Object.assign(this, {apps: [], apelidos: {}, saidas: [], sons: [], cfg: {paginas: []}, navegadores: {lista: [],
+    Object.assign(this, {apps: [], jogos: [], apelidos: {}, saidas: [], sons: [], cfg: {paginas: []}, navegadores: {lista: [],
       padrao: {nome: '', botao: {nome: 'Navegador', icone: 'globo'}}, automaticos: {nomes: [], icones: []}}});
   }
 
@@ -246,6 +254,11 @@ class Catalogo {
   nomePrograma(ident) {
     const curto = ident.toLowerCase();
     return tem(TITULOS, curto) ? TITULOS[curto] : this.app(ident)?.nome || ident;
+  }
+
+  /** Nome do jogo que o botão abre, ou '' se ele não está mais instalado. */
+  nomeJogo(b) {
+    return this.jogos.find(j => j.id === jogoDe(b))?.nome || '';
   }
 
   /** Nome do navegador que o botão escolheu, ou '' se ele usa o da aba Conexão. */
@@ -287,7 +300,8 @@ class Catalogo {
         return [v ? 'Abrir site' + (nome && ` (${nome})`) : 'Abrir o ' + (nome || 'navegador'), 'globo'];
       }
       case 'teclas': return ['Atalho ' + verTeclas(v), 'janelas'];
-      case 'abrir': return ['Abrir arquivo ou pasta', 'pasta'];
+      case 'abrir': if (jogoDe(b)) return ['Abrir jogo' + (this.nomeJogo(b) && ': ' + this.nomeJogo(b)), 'controle'];
+        return ['Abrir arquivo ou pasta', 'pasta'];
     }
     return ['Executar comando', 'cena'];
   }
@@ -318,6 +332,8 @@ class Catalogo {
       Object.assign(s, {nome: logo ? LOGOS[logo.slice(5)][0] : parte ? capitalizar(parte) : '', icone: logo || 'globo'});
     } else if (k === 'teclas') {
       Object.assign(s, {nome: verTeclas(v).replaceAll(' (posição)', ''), icone: 'janelas'});
+    } else if (jogoDe(b)) {
+      Object.assign(s, {nome: this.nomeJogo(b), app: true});  // a capa vira o ícone, como nos aplicativos
     } else if (k === 'abrir') {
       const nome = v.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1).replace('~', 'Arquivos');
       Object.assign(s, {nome, icone: 'pasta'});

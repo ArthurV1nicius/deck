@@ -44,6 +44,7 @@ async function entrar() {
   buscarSons();
   listarApps().then(refazer, () => {});
   listarNavegadores().then(refazer, () => {});
+  listarJogos().then(refazer, () => {});
   vigiar();
   setInterval(vigiar, 4000);
   setInterval(() => !arrasto && doc.pagina.botoes.some(b => b.painel === 'relogio') && desenharCelular(), 1000);
@@ -407,7 +408,7 @@ async function porAcao({valor, nome}, b, por) {
   if ('app' in valor) {  // sem logo com o nome do aplicativo, usa o ícone dele
     const s = doc.catalogo.sugestao(valor);
     if (!s.icone && s.app?.icone) imagem = await guardarIconeApp(s.app.id).catch(() => '');
-  }
+  } else if (jogoDe(valor)) imagem = await guardarCapaJogo(jogoDe(valor)).catch(() => 'steam');
   tentar(() => doc.mudar(() => {
     const a = {...valor};
     if ('tela' in a) a.tela = doc.telaParaAbrir(a.tela);
@@ -609,7 +610,7 @@ function opcoesBotao(b) {
     fonte && grupo(`${fonte[1]} no OBS`, botaoEscolha('trocarFonte', b.fonte || 'Automático', simbolo(fonte[2]), trocarFonte),
       !b.fonte && nota(b.obs === 'camera' ? 'Mostra e esconde todas as câmeras da cena. Clique para escolher uma.'
         : 'Usa a primeira que o Deck encontrar no OBS. Clique para escolher.')),
-    !pronta && tem(campos, k) && campoDoBotao(k, ...campos[k]),
+    !pronta && !jogoDe(b) && tem(campos, k) && campoDoBotao(k, ...campos[k]),
     !pronta && k === 'navegador' && nota('Vazio abre só o navegador.'),
     k === 'navegador' && doc.catalogo.navegadores.lista.length > 0 && grupo('Abrir em',
       escolhaDeNavegador(b.em, 'O navegador da aba Conexão', em => doc.mudar(() => {

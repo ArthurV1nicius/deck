@@ -82,6 +82,8 @@ function desenhar(paginas) {
   medidores = [];
   relogios = [];
   climas = [];
+  paineisJogos = [];
+  medirJogos.disconnect();
   main.replaceChildren();
   rodape.querySelectorAll('.p').forEach(p => p.remove());
   const ponto = (s, nome, p) => {
@@ -150,4 +152,5 @@ function desenhar(paginas) {
   pintarSom();
   pintarPc();
   pintarClima();
+  pintarJogos();
 }

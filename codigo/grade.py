@@ -13,7 +13,7 @@ PAINEIS = {
     "volumes": (4, 3, 6, 6), "volume": (4, 1, 5, 1), "saidas": (3, 2, 4, 6),
     "cpu": (2, 2, 5, 3), "memoria": (2, 2, 5, 3), "temperatura": (2, 2, 5, 3),
     "video": (2, 2, 5, 3), "disco": (2, 2, 5, 3), "rede": (3, 2, 5, 3),
-    "relogio": (2, 2, 4, 4), "clima": (2, 2, 6, 4),
+    "relogio": (2, 2, 4, 4), "clima": (2, 2, 6, 4), "jogos": (2, 3, 10, 6),
 }
 CENAS = (2, 2, 6, 2)  # a lista de cenas mostra um botão a cada 2 por 2 espaços
 

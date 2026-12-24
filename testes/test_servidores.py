@@ -155,6 +155,26 @@ class Celular(unittest.TestCase):
             self.versao = config.salvar(telas(botao(comando="exec sleep 3")), None)
             self.assertEqual(self.apertar(), (200, {"ok": True, "aberto": True}), "é um programa, que continua aberto")
 
+    def test_jogos_so_com_o_painel_em_alguma_tela(self):
+        lista = {"jogos": [{"id": "570", "nome": "Dota 2", "capa": "1a"}]}
+        with (mock.patch.object(servidor.jogos, "listar", return_value=lista),
+              mock.patch.object(servidor.jogos, "ler_capa", return_value=(b"capa", "image/jpeg")) as capa,
+              mock.patch.object(servidor.jogos, "abrir", return_value={"ok": True}) as abrir):
+            for caminho, metodo in (("/api/jogos", "GET"), ("/capa-jogo/570-1a", "GET"), ("/jogo/570", "POST")):
+                self.assertNotEqual(self.pedir(caminho, metodo)[0], 200)
+            abrir.assert_not_called()
+            capa.assert_not_called()
+            config.salvar(telas({"x": 0, "y": 0, "painel": "jogos", "w": 10, "h": 6}), None)
+            self.assertEqual(self.pedir("/api/jogos"), (200, lista))
+            self.assertEqual(self.pedir("/capa-jogo/570-1a"), (200, b"capa"))
+            capa.assert_called_once_with("570")
+            for _ in range(2):  # a rede falhou e o celular mandou de novo
+                self.assertEqual(self.pedir("/jogo/570", "POST", X_Toque="jogo1"), (200, {"ok": True}))
+            abrir.assert_called_once_with("570")
+            for caminho in ("/jogo/570/../1", "/jogo/x", "/jogo/"):
+                self.assertNotEqual(self.pedir(caminho, "POST")[0], 200)
+            self.assertEqual(self.pedir("/api/jogos", chave="errada")[0], 401)
+
     def test_celular_entra_e_e_removido(self):
         convite = celulares.convite("usb")
         entrar = lambda chave: self.pedir("/conectar", "POST", chave, X_Aparelho="Moto%20G")

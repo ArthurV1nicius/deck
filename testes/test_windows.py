@@ -57,6 +57,12 @@ class Windows(unittest.TestCase):
         self.assertIsNone(self.a.achar_icone("nao-existe"))
         self.assertIsNone(self.a.achar_app("nao-existe"))
 
+    def test_onde_a_steam_esta(self):
+        self.assertIn("Steam", {p.name for p in self.a.pastas_steam()}, "sem nada anotado, a pasta de costume")
+        with (mock.patch.object(self.a.winreg, "OpenKey", mock.MagicMock()),
+              mock.patch.object(self.a.winreg, "QueryValueEx", return_value=("d:/jogos/steam", 1))):
+            self.assertEqual(self.a.pastas_steam()[0], Path(r"D:\jogos\Steam"))
+
     def test_perfis_de_cada_navegador(self):
         casos = (  # onde o programa fica, onde ficam os perfis
             (r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Local/Google/Chrome/User Data"),

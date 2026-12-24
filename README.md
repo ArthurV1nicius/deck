@@ -7,6 +7,8 @@ O celular só precisa de um navegador; não há aplicativo para instalar nele.
   mídia, Spotify e OBS.
 - **Várias ações** em um botão só, em ordem e com esperas.
 - **Painéis** com player do Spotify, situação da live, volume por programa, saída de som, uso do PC, relógio e clima.
+- **Jogos da Steam** em uma lista de capas que se atualiza sozinha, os últimos jogados primeiro, ou um por botão. O Deck
+  lê os arquivos que a Steam guarda no PC, sem usar a sua conta nem a internet.
 - **Troca de tela sozinha** conforme o programa em uso no PC, e volta à anterior quando você sai dele (no KDE, no
   Hyprland e no Windows).
 - **Sites** no navegador padrão ou em outro que você escolher, em um perfil específico se ele tiver mais de um.
@@ -184,6 +186,7 @@ codigo/               o que vale para os dois sistemas
   grade.py            posição e tamanho das peças (10 colunas por 6 linhas)
   acoes_comum.py      ações que existem e as regras de cada uma
   navegadores.py      em qual navegador e perfil os sites abrem
+  jogos.py            jogos instalados pela Steam e as capas deles
   sequencia.py        botões com várias ações
   obs_ws.py           conversa com o OBS
   plataforma.py       escolhe entre os módulos do Linux e os do Windows
@@ -194,7 +197,7 @@ recursos/celular/     a página do celular
   base.js             conversa com o PC, avisos e imagens
   botoes.js           toque, segurar, repetir e várias ações
   telas.js            deslizar, pastas e montagem da grade
-  obs.js, som.js, pc.js, clima.js, spotify.js   um arquivo por tipo de painel
+  obs.js, som.js, pc.js, clima.js, jogos.js, spotify.js   um arquivo por tipo de painel
   principal.js        liga as partes e repete as leituras
 recursos/editor/      a página do editor
   catalogo.js         ações oferecidas, nomes e ícones

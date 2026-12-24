@@ -27,9 +27,17 @@ const vezes = nome => {
     obs: {conectado: true, obs_live: true, tempo: 3723, cena: 'Jogo', cenas: [], obs_gravar: false, perdidos: 0.4},
     sistema: {cpu: {uso: 34, nome: 'Processador X', watts: 20}, temperatura: 92, historia: {cpu: [10, 34]}},
   };
-  const pedidos = [];
+  const jogos = Array.from({length: 8}, (_, i) => ({id: String(100 + i), nome: `Jogo ${i}`, ...(i !== 1 && {capa: '1a'})}));
+  Object.defineProperty(falso, 'jogos', {enumerable: true, get: () => ({jogos})});
+  const pedidos = [], capas = [], abertos = [];
   for (const k in falso) await p.route(`**/api/${k}`, r => r.fulfill({json: falso[k]}));
   await p.route('**/som/**', r => { pedidos.push(r.request().url().split('/som/')[1]); r.fulfill({json: {ok: true}}) });
+
+  await p.route('**/capa-jogo/*', r => {
+    capas.push(r.request().url().split('/capa-jogo/')[1]);
+    r.fulfill({path: path.join(__dirname, 'capa.png')});
+  });
+  await p.route(url + 'jogo/*', r => { abertos.push(r.request().url().split('/jogo/')[1]); r.fulfill({json: {ok: true}}) });
 
   const botao = nome => p.locator('section:not([hidden]) .b', {hasText: nome}), aviso = t => p.locator('#aviso', {hasText: t}).waitFor();
   const tela = () => p.evaluate(() => secaoAtual()?.getAttribute('aria-label'));
@@ -78,7 +86,7 @@ const vezes = nome => {
     assert.equal(p.url(), url, 'o convite sai do endereço');
     await p.goto(url);  // o celular guarda a chave: depois da primeira vez, o endereço basta
     await botao('toque').waitFor();
-    assert.equal(await p.locator('footer .p:not([hidden])').count(), 4, 'a pasta não aparece ao deslizar');
+    assert.equal(await p.locator('footer .p:not([hidden])').count(), 5, 'a pasta não aparece ao deslizar');
   });
 
   await etapa('outro celular', async () => {
@@ -258,10 +266,54 @@ const vezes = nome => {
     assert.match(await p.locator('.rl').innerText(), /\d\d:\d\d/);
   });
 
+  await etapa('jogos', async () => {
+    await irPara(4);
+    const jogo = i => p.locator('.jogos button', {hasText: `Jogo ${i}`}), rolou = () => p.evaluate(() => {
+      const c = document.querySelector('.jogos .capas');
+      return Math.round(c.scrollTop / (c.clientHeight + 8) * 100) / 100;
+    });
+    const ordem = () => p.locator('.jogos b').allInnerTexts();
+    await p.locator('.jogos .com').nth(1).waitFor();
+    const linha = await p.evaluate(() => {
+      const [c, ...b] = document.querySelectorAll('.jogos .capas, .jogos button'), r = c.getBoundingClientRect();
+      return b.map(e => e.getBoundingClientRect()).filter(e => e.top < r.bottom && e.right <= r.right + 1 && e.height > e.width).length;
+    });
+    assert.equal(linha, 3, 'três capas em pé, lado a lado');
+    assert.ok(!await jogo(1).evaluate(e => e.classList.contains('com')), 'sem capa, um cartão com o nome');
+
+    // Para cima rola a lista, de linha em linha; para o lado troca de tela. Nenhum dos dois abre um jogo.
+    await dedos(jogo(0), [0, -20, -60, -120, -200].map(y => ({0: [0, y]})));
+    await espera(rolou, 1);
+    await p.waitForTimeout(200);
+    await dedos(jogo(3), [0, 20, 60, 250, 480].map(x => ({0: [x, 0]})));
+    await espera(tela, 'PC');
+    await irPara(4);
+    assert.equal(await rolou(), 1);
+    assert.deepEqual(abertos, []);
+
+    // Um toque abre, e quem toca de novo com pressa não abre outra vez.
+    await jogo(4).tap();
+    await p.locator('.abrindo', {hasText: 'Jogo 4'}).getByText('Abrindo').waitFor();
+    await jogo(4).tap();
+    await jogo(3).tap();
+    await p.waitForTimeout(200);
+    assert.deepEqual(abertos, ['104']);
+
+    // Depois de jogar, ele passa a ser o primeiro. As capas que já chegaram não são pedidas de novo.
+    const pedidas = capas.length;
+    jogos.unshift(...jogos.splice(4, 1));
+    await p.evaluate(() => { jogosAte = 0 });
+    await espera(async () => (await ordem())[0], 'Jogo 4');
+    assert.equal(await p.locator('.jogos button').count(), 8);
+    assert.equal(new Set(capas).size, capas.length, 'nenhuma capa pedida duas vezes');
+    assert.ok(capas.length - pedidas <= 3, 'só as que entraram na tela');
+    await irPara(0);
+  });
+
   await etapa('em pé, nada sai da tela', async () => {
     await p.setViewportSize({width: 360, height: 740});
     await p.waitForTimeout(200);
-    for (let n = 0; n < 4; n++) {
+    for (let n = 0; n < 5; n++) {
       await irPara(n);
       const fora = await p.evaluate(() => [...secaoAtual().children].filter(e => {
         const r = e.getBoundingClientRect();

@@ -144,6 +144,21 @@ const FIGURAS = {
       + (segundos ? risco(agora.getSeconds() * 6, -.16, .8, '#f59e0b', .025) : '')
       + (data ? escrever({x: r.x + 4, y: r.y + r.h - 24, w: r.w - 8, h: 18}, dia, 12, CINZA) : '');
   },
+  jogos(r, b, cat) {  // as contas são as do celular, em jogos.js
+    const vao = 8, n = Math.max(r.w >= 340 ? 2 : 1, Math.floor((r.w + vao) / (Math.min(r.h * 2 / 3, 270) + vao)));
+    const w = (r.w - (n - 1) * vao) / n, h = Math.min(r.h, w * 1.5);
+    const lista = cat.jogos.length ? cat.jogos : Array.from({length: 12}, (_, i) => ({id: i, nome: `Jogo ${i + 1}`}));
+    return lista.slice(0, n * Math.ceil(r.h / (h + vao))).map((j, i) => {
+      const c = {x: r.x + i % n * (w + vao), y: r.y + Math.floor(i / n) * (h + vao), w, h}, url = capaPronta(j), id = novoId();
+      const nome = {x: c.x + 10, y: url ? c.y + h - 30 : c.y, w: w - 20, h: url ? 24 : h};
+      return caixa(c, CORES_JOGO[j.id % CORES_JOGO.length], 15) + (url ? `<clipPath id="${id}">${caixa(c, '#000', 15)}</clipPath>`
+        + `<image href="${url}" x="${c.x}" y="${c.y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMin slice" `
+        + `clip-path="url(#${id})"/><linearGradient id="${id}-s" x1="0" y1="0" x2="0" y2="1"><stop stop-opacity="0"/>`
+        + `<stop offset="1" stop-opacity=".8"/></linearGradient><g clip-path="url(#${id})">`
+        + caixa({...c, y: c.y + h - 48, h: 48}, `url(#${id}-s)`, 0) + '</g>' : '')
+        + escrever(nome, j.nome, 12, BRANCO, true, url ? 'start' : 'middle');
+    }).join('');
+  },
   clima(r, b) {
     const [w, h] = tamanho(b), tempo = (k, x, y, lado) => `<g transform="translate(${x} ${y}) scale(${lado / 24})">${TEMPO[k]}</g>`;
     r = encolher(r, 14, 8, 14, 8);
@@ -178,6 +193,8 @@ const FIGURAS = {
     }).join('');
   },
 };
+
+const CORES_JOGO = [AZUL, PETROLEO, VERDE, ROXO, LARANJA, VERMELHO];  // de quem não tem capa
 
 const faixas = (r, lista) => linhasEm(r, lista.length, 30).map((l, i) => {
   const [icone, nome, valor] = lista[i], meio = l.x + 42 + (l.w - 56) * .36;

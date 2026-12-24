@@ -34,6 +34,7 @@ class Celular(unittest.TestCase):
                                           {"x": 5, "y": 0, "painel": "obs", "w": 5, "h": 6},
                                           {"x": 0, "y": 3, "painel": "relogio", "w": 3, "h": 3},
                                           botao(3, 3, abrir="nada") | {"nome": "Programa"}]},
+                {"nome": "Jogos", "botoes": [{"x": 0, "y": 0, "painel": "jogos", "w": 10, "h": 6}]},
                 {"nome": "Dentro", "id": "p1", "pasta": True, "botoes": [faz(0, 0, "dentro")]}]
             env = apoio.ambiente(pasta)
             dados = pasta / "dados/deck"

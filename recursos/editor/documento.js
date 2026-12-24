@@ -237,7 +237,8 @@ class Documento {
     const nova = {...sem(b, k, 'modo', 'programa', 'fonte', 'em', 'repetir', 'segurar'), ...acao};
     const s = this.catalogo.sugestao(nova), icone = nova.icone || '';
     if (s.nome && ['', antes.nome].includes(nova.nome || '')) nova.nome = s.nome;
-    if (['', antes.icone].includes(icone) || antes.app && icone.startsWith('img:')) nova.icone = s.icone || imagem || 'abrir';
+    const doPrograma = antes.app && (icone.startsWith('img:') || jogoDe(b) && icone === 'steam');
+    if (['', antes.icone].includes(icone) || doPrograma) nova.icone = s.icone || imagem || 'abrir';
     if ((nova.cor || '') === antes.cor) {
       delete nova.cor;
       if (s.cor) nova.cor = s.cor;

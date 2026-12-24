@@ -47,6 +47,24 @@ class Player(unittest.TestCase):
 
 
 @unittest.skipIf(apoio.WINDOWS, "só no Linux")
+class Steam(unittest.TestCase):
+    def test_pacote_comum_e_flatpak(self):
+        import jogos
+        with (tempfile.TemporaryDirectory(prefix="deck-steam-") as casa, mock.patch.dict(os.environ, HOME=casa)):
+            comum = Path(casa, ".local/share/Steam")
+            flatpak = Path(casa, ".var/app/com.valvesoftware.Steam/.local/share/Steam")
+            for n, pasta in enumerate((comum, flatpak)):
+                (pasta / f"steamapps/common/{n}").mkdir(parents=True)
+                (pasta / f"steamapps/appmanifest_{n}.acf").write_text(
+                    f'"AppState" {{ "appid" "{n}" "name" "Jogo {n}" "StateFlags" "4" "installdir" "{n}" }}')
+            Path(casa, ".steam").mkdir()
+            Path(casa, ".steam/steam").symlink_to(comum)  # a mesma Steam, vista por outro caminho
+            jogos._lido["quando"] = None
+            self.assertEqual([j["nome"] for j in jogos.listar()["jogos"]], ["Jogo 0", "Jogo 1"])
+        jogos._lido["quando"] = None
+
+
+@unittest.skipIf(apoio.WINDOWS, "só no Linux")
 class Sessao(unittest.TestCase):
     def rodar(self, *ligados, funcao, args=()):
         import sessao_linux

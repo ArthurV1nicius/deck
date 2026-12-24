@@ -6,6 +6,7 @@ PECAS.saidas = [montarSaidas, lerSom];
 for (const k in MEDIR) PECAS[k] = [montarMedidor, lerPc];
 PECAS.relogio = [montarRelogio];
 PECAS.clima = [montarClima, lerClima];
+PECAS.jogos = [montarJogos, lerJogos];
 // --- troca de tela conforme o programa em uso no PC ---
 let temFoco = false,
   vezFoco = null,

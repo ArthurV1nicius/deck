@@ -87,6 +87,13 @@
       ]
     },
     {
+      "nome": "Steam",
+      "texto": "Capas dos jogos instalados, para abrir com um toque",
+      "botoes": [
+        {"painel": "jogos", "x": 0, "y": 0, "w": 10, "h": 6}
+      ]
+    },
+    {
       "nome": "Relógio",
       "texto": "Hora, data e clima, para deixar na mesa",
       "botoes": [
