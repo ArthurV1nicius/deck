@@ -231,7 +231,7 @@ const nomeDaFonte = b => b.fonte && b.fonte.length <= 16 ? b.fonte : '';
 /** Nomes que dependem do PC: aplicativos instalados, saídas de som e as telas do usuário. */
 class Catalogo {
   constructor() {
-    Object.assign(this, {apps: [], apelidos: {}, saidas: [], sons: [], paginas: []});
+    Object.assign(this, {apps: [], apelidos: {}, saidas: [], sons: [], paginas: [], navegadores: {lista: []}});
   }
 
   app(ident) {
@@ -245,6 +245,11 @@ class Catalogo {
   nomePrograma(ident) {
     const curto = ident.toLowerCase();
     return tem(TITULOS, curto) ? TITULOS[curto] : this.app(ident)?.nome || ident;
+  }
+
+  /** Nome do navegador que o botão escolheu, ou '' se ele usa o da aba Conexão. */
+  nomeNavegador(b) {
+    return this.navegadores.lista.find(n => n.id === b.em?.id)?.nome || '';
   }
 
   /** [texto, símbolo] do que o botão faz. */
@@ -269,7 +274,10 @@ class Catalogo {
       }
       case 'saida': return ['Usar saída: ' + (this.saidas.find(s => s.id === v)?.nome || v), 'saida'];
       case 'app': return ['Abrir ' + this.nomePrograma(v), 'abrir'];
-      case 'navegador': return [v ? 'Abrir site' : 'Abrir o navegador', 'globo'];
+      case 'navegador': {
+        const nome = this.nomeNavegador(b);
+        return [v ? 'Abrir site' + (nome && ` (${nome})`) : 'Abrir o ' + (nome || 'navegador'), 'globo'];
+      }
       case 'teclas': return ['Atalho ' + verTeclas(v), 'janelas'];
       case 'abrir': return ['Abrir arquivo ou pasta', 'pasta'];
     }
@@ -296,8 +304,10 @@ class Catalogo {
     } else if (k === 'navegador') {
       let host = '';
       try { host = new URL(v).hostname.replace(/^www\./, '') } catch { /* endereço ainda incompleto */ }
-      const partes = host.split('.'), parte = partes.at(-2) || '', logo = logoDe(partes[0]) || logoDe(parte);
-      Object.assign(s, {nome: logo ? LOGOS[logo.slice(5)][0] : parte ? capitalizar(parte) : v ? '' : 'Navegador',
+      const partes = host.split('.'), parte = partes.at(-2) || '';
+      const meu = v ? '' : this.nomeNavegador(b).replace(/ (web )?browser$/i, '');
+      const logo = meu ? logoDe(meu + ' browser') : logoDe(partes[0]) || logoDe(parte);
+      Object.assign(s, {nome: meu || (logo ? LOGOS[logo.slice(5)][0] : parte ? capitalizar(parte) : v ? '' : 'Navegador'),
         icone: logo || 'globo'});
     } else if (k === 'teclas') {
       Object.assign(s, {nome: verTeclas(v).replaceAll(' (posição)', ''), icone: 'janelas'});

@@ -1,10 +1,10 @@
 """O que vale para os botões em qualquer sistema: nomes aceitos, conferência e escolha do player."""
-import json
 import re
 
 import clima
 import grade
-from config import Erro, ler_config
+import navegadores
+from config import Erro
 from obs_ws import COM_FONTE, OBS
 
 obs = OBS()
@@ -36,27 +36,6 @@ OBS_ACOES = ("live", "gravar", "mic", "som", "camera", "cenas")
 # Todo botão tem exatamente uma destas chaves, que diz o que ele faz.
 ACOES = ("app", "navegador", "abrir", "comando", "teclas", "midia", "volume", "janela",
          "captura", "spotify", "obs", "saida", "som_app", "tela", "passos", "painel")
-
-
-def perfis_brave(config_brave):
-    """Perfis do Brave: {pasta: nome que aparece nele}."""
-    try:
-        dados = json.loads((config_brave / "Local State").read_text(encoding="utf-8"))
-        return {k: v.get("name", "") for k, v in dados["profile"]["info_cache"].items()}
-    except (OSError, ValueError, KeyError, AttributeError):
-        raise Erro("Não consegui ler os perfis do Brave")
-
-
-def pasta_perfil(config_brave):
-    """Acha a pasta do perfil pelo nome que aparece no Brave ("perfil_brave")."""
-    nome = ler_config().get("perfil_brave", "")
-    if not nome:
-        return None
-    perfis = perfis_brave(config_brave)
-    for pasta, titulo in perfis.items():
-        if nome.casefold() in (titulo.casefold(), pasta.casefold()):
-            return pasta
-    raise Erro(f'Sem perfil "{nome}" no Brave. Existem: {", ".join(perfis.values())}')
 
 
 class Escolha:
@@ -150,6 +129,10 @@ def validar_acao(b):
         raise Erro(f"atalho desconhecido: {v}")
     if k == "navegador" and v and not re.match(r"https?://[^\s]+$", v):
         raise Erro("o site precisa começar com http:// ou https://")
+    if "em" in b:
+        if k != "navegador":
+            raise Erro("navegador inválido")
+        navegadores.validar(b["em"])
 
 
 def validar_passos(passos):

@@ -17,6 +17,17 @@ class Pagina(unittest.TestCase):
             pasta = Path(pasta)
             anotar = pasta / "navegador.py"  # no lugar do navegador: só anota o endereço que o Deck mandou abrir
             anotar.write_text("import pathlib, sys\npathlib.Path(__file__).with_name('link').write_text(sys.argv[1])\n")
+            if not apoio.WINDOWS:  # um navegador com dois perfis, que só anota o que recebeu
+                (pasta / "vivaldi.py").write_text(anotar.read_text().replace("'link'", "'vivaldi'").replace(
+                    "sys.argv[1]", "' '.join(sys.argv[1:])"))
+                menu, perfis = pasta / ".local/share/applications", pasta / "dados/vivaldi"
+                menu.mkdir(parents=True)
+                (menu / "vivaldi-stable.desktop").write_text(
+                    "[Desktop Entry]\nType=Application\nName=Vivaldi\nMimeType=x-scheme-handler/https;\n"
+                    f'Exec="{sys.executable}" "{pasta / "vivaldi.py"}" %U\n')
+                perfis.mkdir(parents=True)
+                (perfis / "Local State").write_text(json.dumps({"profile": {"info_cache": {
+                    "Default": {"name": "Casa"}, "Profile 1": {"name": "Jogos"}}}}))
             env = apoio.ambiente(pasta, BROWSER=f'"{Path(sys.executable).as_posix()}" "{anotar.as_posix()}" %s')
             deck = [sys.executable, str(apoio.RAIZ / "deck.py")]
             # O Deck está parado: abrir o editor precisa ligar o servidor.

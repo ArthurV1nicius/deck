@@ -8,6 +8,7 @@ O celular só precisa de um navegador; não há aplicativo para instalar nele.
 - **Várias ações** em um botão só, em ordem e com esperas.
 - **Painéis** com player do Spotify, situação da live, volume por programa, saída de som, uso do PC, relógio e clima.
 - **Troca de tela sozinha** conforme o programa em uso no PC (no KDE, no Hyprland e no Windows).
+- **Sites** no navegador padrão ou em outro que você escolher, em um perfil específico se ele tiver mais de um.
 - **Editor** em uma aba do navegador do PC, para montar as telas arrastando as peças.
 
 ## Instalar no Linux
@@ -100,6 +101,11 @@ celular depois de **Salvar** (Ctrl + S).
 Para não montar tudo do zero, use **Duplicar** em um botão (Ctrl + D) ou em uma tela inteira. **Copiar** (Ctrl + C) leva
 uma peça para outra tela, com Ctrl + V ou o botão **Colar**.
 
+Os botões de site abrem no navegador padrão do sistema. Para usar outro, escolha em **Navegador**, na aba **Conexão**, ou
+em **Abrir em**, na lateral de um botão, se for só para ele. Aparecem os navegadores instalados no PC e, se houver mais de
+um, os perfis deles: Chrome, Chromium, Edge, Brave, Vivaldi, Helium, Firefox, Zen, LibreWolf, Floorp e Waterfox. Outros
+navegadores, como o Opera, também podem ser escolhidos, mas sem a lista de perfis.
+
 **Exportar** cria um arquivo com todas as telas, ou só a atual, e com as imagens dos botões. Serve de cópia de segurança
 e para levar tudo a outro PC. **Importar** junta as telas do arquivo às suas ou troca as suas por elas, e nada é gravado
 até você salvar. Antes, mostra os comandos que vêm no arquivo: só aceite se confia em quem o fez.
@@ -146,7 +152,7 @@ Em `~/.config/deck` no Linux e em `%APPDATA%\deck` no Windows.
 | Os atalhos de teclado não funcionam | Na aba Conexão, clique em Ligar serviço. Sem esse botão, veja [Atalhos de teclado](#atalhos-de-teclado) |
 | Faltam os watts do processador no Linux | `sh codigo/linux/liberar-watts.sh` (`--desfazer` volta ao normal) |
 | O editor diz para abrir o Deck pelo menu | O código de entrada venceu ou já foi usado. Abra de novo pelo menu |
-| `Sem perfil "…" no Brave` | Escolha outro perfil na aba Conexão e salve |
+| `Sem perfil "…" no …` | O perfil foi apagado ou mudou de nome no navegador. Escolha outro no botão ou na aba Conexão e salve |
 
 As portas são 8765 (celular) e 8766 (editor). Para mudar, defina `DECK_PORTA` e `DECK_PORTA_PROGRAMA`.
 
@@ -169,6 +175,7 @@ codigo/               o que vale para os dois sistemas
   celulares.py        a chave de cada celular
   grade.py            posição e tamanho das peças (10 colunas por 6 linhas)
   acoes_comum.py      ações que existem e as regras de cada uma
+  navegadores.py      em qual navegador e perfil os sites abrem
   sequencia.py        botões com várias ações
   obs_ws.py           conversa com o OBS
   plataforma.py       escolhe entre os módulos do Linux e os do Windows

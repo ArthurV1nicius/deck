@@ -54,7 +54,7 @@
       "nome": "Trabalho",
       "texto": "Programas, atalhos e música",
       "botoes": [
-        {"x": 0, "y": 0, "nome": "Brave", "icone": "brave", "navegador": ""},
+        {"x": 0, "y": 0, "nome": "Navegador", "icone": "globo", "navegador": ""},
         {"x": 2, "y": 0, "nome": "VS Code", "icone": "vscode", "app": "vscode"},
         {"x": 4, "y": 0, "nome": "Arquivos", "icone": "pasta", "abrir": "~"},
         {"x": 6, "y": 0, "nome": "WhatsApp", "icone": "whatsapp", "app": "whatsapp"},

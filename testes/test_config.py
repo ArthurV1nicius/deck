@@ -66,10 +66,12 @@ class Botoes(unittest.TestCase):
         self.assertRaises(config.Erro, config.ler_config)
         self.assertTrue(config.salvar(apoio.telas(), "versao-velha"))
 
-    def test_perfil_do_brave_padrao_serve_para_qualquer_pc(self):
-        # Um nome de perfil que não existe no PC faz todo botão do Brave dar erro.
-        padrao = json.loads((config.RECURSOS / "botoes-padrao.json").read_text(encoding="utf-8"))
-        self.assertEqual(padrao["perfil_brave"], "")
+    def test_botoes_padrao_servem_para_qualquer_pc(self):
+        # Um navegador ou perfil que não existe no PC faria os botões de site darem erro.
+        padrao = (config.RECURSOS / "botoes-padrao.json").read_text(encoding="utf-8")
+        for chave in ("perfil_brave", "navegador", "em"):
+            self.assertNotIn(chave, json.loads(padrao))
+        self.assertNotIn('"em"', padrao)
 
 
 if __name__ == "__main__":

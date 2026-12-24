@@ -234,7 +234,7 @@ class Documento {
     if ('painel' in acao) return this.comCidade({...acao});
     if (acao.obs === 'cenas') return {nome: 'Cenas', ...acao};
     const k = chaveAcao(b), antes = k ? this.catalogo.sugestao(b) : {nome: '', icone: '', cor: ''};
-    const nova = {...sem(b, k, 'modo', 'programa', 'fonte', 'repetir', 'segurar'), ...acao};
+    const nova = {...sem(b, k, 'modo', 'programa', 'fonte', 'em', 'repetir', 'segurar'), ...acao};
     const s = this.catalogo.sugestao(nova), icone = nova.icone || '';
     if (s.nome && ['', antes.nome].includes(nova.nome || '')) nova.nome = s.nome;
     if (['', antes.icone].includes(icone) || antes.app && icone.startsWith('img:')) nova.icone = s.icone || imagem || 'abrir';
@@ -327,9 +327,9 @@ class Documento {
   }
 
   // --- exportar e importar ---
-  /** O que vai para o arquivo. Uma tela sozinha precisa funcionar em qualquer Deck: sai o que depende das outras. */
+  /** O que vai para o arquivo. O navegador da aba Conexão fica: ele é deste PC. Uma tela sozinha precisa funcionar em qualquer Deck: sai o que depende das outras. */
   paraExportar(soEsta) {
-    if (!soEsta) return structuredClone({perfil_brave: this.cfg.perfil_brave || '', paginas: this.cfg.paginas});
+    if (!soEsta) return structuredClone({paginas: this.cfg.paginas});
     const p = structuredClone(sem(this.pagina, 'pasta'));
     p.botoes = semAbrir(p.botoes, x => x === p.id);
     return {paginas: [p]};
@@ -340,7 +340,7 @@ class Documento {
     const novas = structuredClone(config.paginas);
     this.mudar(() => {
       if (trocar) {
-        Object.assign(this.cfg, {paginas: novas, perfil_brave: config.perfil_brave || ''});
+        this.cfg.paginas = novas;
         Object.assign(this, {tela: 0, sel: null});
         this.catalogo.paginas = novas;
         return;

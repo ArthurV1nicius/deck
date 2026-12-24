@@ -13,6 +13,7 @@ from config import Erro
 class Acoes(unittest.TestCase):
     def test_aceita(self):
         for b in ({"app": "spotify"}, {"navegador": ""}, {"navegador": "https://exemplo.com/a?b=c"},
+                  {"navegador": "", "em": {"id": "zen"}}, {"passos": [{"navegador": "", "em": {"id": "a", "perfil": "b"}}]},
                   {"teclas": "Ctrl + Shift+p"}, {"volume": "mudo", "modo": "ligar"}, {"obs": "mic", "fonte": "Mic"},
                   {"painel": "relogio", "estilo": "ponteiro", "segundos": False}, {"captura": "tela"},
                   {"painel": "clima", "cidade": {"nome": "Teresina", "lat": -5.09, "lon": -42.8}},
@@ -23,6 +24,8 @@ class Acoes(unittest.TestCase):
     def test_recusa(self):
         for b in ({}, {"app": "x", "comando": "y"}, {"app": "  "}, {"app": 5}, {"volume": "alto"},
                   {"navegador": "javascript:alert(1)"}, {"navegador": "file:///etc/passwd"}, {"teclas": "ctrl+"},
+                  {"navegador": "", "em": "zen"}, {"navegador": "", "em": {"id": ""}}, {"app": "x", "em": {"id": "zen"}},
+                  {"navegador": "", "em": {"id": "zen", "perfil": 1}},
                   {"app": "x", "modo": "ligar"}, {"obs": "live", "fonte": "x"}, {"painel": "relogio", "estilo": "x"},
                   {"painel": "clima", "cidade": {"nome": "X", "lat": 200, "lon": 0}}, {"comando": "x" * 2001},
                   {"passos": []}, {"passos": [{"espera": 0}]}, {"passos": [{"espera": True}]},

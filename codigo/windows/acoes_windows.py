@@ -16,8 +16,9 @@ from pathlib import Path, PureWindowsPath
 from urllib.request import urlopen
 
 import midia_windows as midia
+import navegadores
 import som_windows as som
-from acoes_comum import TECLAS, VOLUME, criar_apertar, escolha, obs, pasta_perfil, perfis_brave
+from acoes_comum import TECLAS, VOLUME, criar_apertar, escolha, obs
 from comum import SEM_JANELA, para_png
 from comum_windows import (SOLTAR, caminho_do_processo, guid, janelas, metodo, no_fio, processo_da_janela,
                            processos, texto, user32)
@@ -261,32 +262,55 @@ def rodar(args, **opcoes):
             raise Erro(linhas[-1][:120] if linhas else f"Falhou (código {codigo})")
 
 
-def achar_brave():
-    """Devolve (programa, pasta de configuração) do Brave. O Brave Origin tem preferência, como no Linux."""
-    achados = []
-    for base in ("LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)"):
-        if os.environ.get(base):
-            achados += (Path(os.environ[base]) / "BraveSoftware").glob("*/Application/brave.exe")
-    achados.sort(key=lambda a: (not a.parts[-3].startswith("Brave-Origin"), len(a.parts[-3])))
-    if achados:
-        return str(achados[0]), Path(os.environ["LOCALAPPDATA"]) / "BraveSoftware" / achados[0].parts[-3] / "User Data"
-    for raiz in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):  # instalado em outra pasta
+def _pasta_dos_perfis(exe):
+    """Onde um navegador guarda os perfis, pelo lugar em que ele está instalado."""
+    local, dados = Path(os.environ.get("LOCALAPPDATA", "")), Path(os.environ.get("APPDATA", ""))
+    nome = "Mozilla/Firefox" if exe.stem.lower() == "firefox" else exe.stem  # Zen, LibreWolf, Floorp, Waterfox
+    candidatas = [dados / nome, dados / nome / exe.stem]
+    if len(exe.parts) > 4:
+        # Google/Chrome/Application/chrome.exe guarda em Google/Chrome/User Data. O Vivaldi tem um nível a menos.
+        candidatas += [local / exe.parts[-4] / exe.parts[-3] / "User Data", local / exe.parts[-3] / "User Data"]
+    if exe.stem.lower() == "brave":  # instalado em outra pasta
+        candidatas.append(local / "BraveSoftware/Brave-Browser/User Data")
+    return navegadores.achar_pasta(candidatas)
+
+
+def instalados():
+    """Os navegadores do PC, registrados no Windows como tais."""
+    achados = {}
+    for raiz in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
         try:
-            exe = winreg.QueryValue(raiz, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\brave.exe").strip('"')
+            with winreg.OpenKey(raiz, r"SOFTWARE\Clients\StartMenuInternet") as k:
+                nomes = [winreg.EnumKey(k, n) for n in range(winreg.QueryInfoKey(k)[0])]
+                for ident in nomes:
+                    try:
+                        nome = winreg.QueryValue(k, ident)
+                        abrir = os.path.expandvars(winreg.QueryValue(k, rf"{ident}\shell\open\command"))
+                    except OSError:
+                        continue
+                    exe = Path((re.match(r'"([^"]+)"|(.+?\.exe)', abrir, re.I) or ["", ""])[0].strip('"'))
+                    # O Internet Explorer ainda aparece no registro, mas só abre o Edge.
+                    if exe.is_file() and exe.stem.lower() != "iexplore":
+                        achados.setdefault(str(exe).casefold(), {
+                            "id": ident, "nome": nome or exe.stem, "comando": [str(exe)], "pasta": _pasta_dos_perfis(exe)})
         except OSError:
             continue
-        if Path(exe).is_file():
-            return exe, Path(os.environ["LOCALAPPDATA"]) / "BraveSoftware/Brave-Browser/User Data"
-    raise Erro("Não encontrei o Brave no PC")
+    return sorted(achados.values(), key=lambda n: n["nome"].casefold())
 
 
-def abrir_navegador(url=""):
-    try:
-        exe, config_brave = achar_brave()
-    except Erro:  # sem Brave: usa o navegador padrão
-        return abrir(url or "https://duckduckgo.com")
-    perfil = pasta_perfil(config_brave)
-    rodar([exe, *([f"--profile-directory={perfil}"] if perfil else []), *([url] if url else [])])
+def navegador_padrao():
+    tamanho = wintypes.DWORD(1024)
+    exe = ctypes.create_unicode_buffer(tamanho.value)
+    # 0x1000: o que vem a seguir é um protocolo, e não um tipo de arquivo. 2: o programa que o abre.
+    if ctypes.windll.shlwapi.AssocQueryStringW(0x1000, 2, "https", "open", exe, ctypes.byref(tamanho)) != 0:
+        return None
+    return next((n for n in instalados() if n["comando"][0].casefold() == exe.value.casefold()), None)
+
+
+def abrir_navegador(url="", em=None):
+    if args := navegadores.comando(instalados, navegador_padrao, url, em):
+        return rodar(args)
+    abrir(url or "https://duckduckgo.com")
 
 
 def abrir_app(nome):
@@ -401,7 +425,7 @@ def executar(b):
             return mostrar_obs()
         abrir_app(b["app"])
     elif "navegador" in b:
-        abrir_navegador(b["navegador"])
+        abrir_navegador(b["navegador"], b.get("em"))
     elif "spotify" in b:
         tocar_spotify(b["spotify"])
     elif "abrir" in b:
@@ -452,15 +476,9 @@ def diagnostico():
         itens.append(item("OBS Studio", True, "Conectado"))
     except ErroOBS as e:
         itens.append(item("OBS Studio", None, str(e)))
-    perfis = []
-    try:
-        config_brave = achar_brave()[1]
-        perfis = list(perfis_brave(config_brave).values())
-        pasta_perfil(config_brave)
-        itens.append(item("Brave", True, "Encontrado"))
-    except Erro as e:
-        itens.append(item("Brave", False if perfis else None, str(e)))
-    return {"itens": itens, "perfis": perfis}
+    ok, detalhe = navegadores.situacao(instalados)
+    itens.append(item("Navegador", ok, detalhe))
+    return {"itens": itens}
 
 
 def resolver(qual):

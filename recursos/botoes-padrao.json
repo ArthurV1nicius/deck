@@ -1,11 +1,10 @@
 {
-  "perfil_brave": "",
   "novidades": 4,
   "paginas": [
     {
       "nome": "Principal",
       "botoes": [
-        {"x": 0, "y": 0, "nome": "Brave", "icone": "brave", "navegador": ""},
+        {"x": 0, "y": 0, "nome": "Navegador", "icone": "globo", "navegador": ""},
         {"x": 2, "y": 0, "nome": "WhatsApp", "icone": "whatsapp", "app": "whatsapp"},
         {"x": 4, "y": 0, "nome": "YouTube", "icone": "youtube", "navegador": "https://www.youtube.com"},
         {"x": 6, "y": 0, "nome": "Discord", "icone": "discord", "app": "discord"},

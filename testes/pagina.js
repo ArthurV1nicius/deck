@@ -58,12 +58,41 @@ const ler = () => JSON.parse(fs.readFileSync(arquivo, 'utf8'));
     await campo('nome').pressSequentially('Site');
     await peca(0).locator('text', {hasText: /^Site$/}).waitFor();
     await p.locator('#desfazer').click();
-    assert.equal(await campo('nome').inputValue(), 'Brave');
+    assert.equal(await campo('nome').inputValue(), 'Navegador');
     assert.ok(await p.locator('#salvar').isDisabled());
     await campo('nome').fill('Site');
     await p.keyboard.press('Control+s');
     await aviso('Salvo');
     assert.equal(ler().paginas[0].botoes[0].nome, 'Site');
+  });
+
+  await etapa('escolher o navegador', async () => {
+    const lista = (raiz, nome) => raiz.getByRole('combobox', {name: nome, exact: true}), conexao = p.locator('#conexao');
+    const [nome, id] = process.platform === 'win32' ? ['Microsoft Edge', 'Microsoft Edge'] : ['Vivaldi', 'vivaldi-stable'];
+    await p.locator('#aba-conexao').click();
+    await lista(conexao, 'Navegador').selectOption(nome);
+    await p.locator('#salvar').click();
+    await espera(() => ler().navegador, {id});
+    await p.locator('#aba-botoes').click();
+    if (process.platform === 'win32') return;  // os perfis de lá são os do PC de verdade
+    await peca(0).click();
+    await campo('trocarAcao').click();
+    await janela().getByLabel('Endereço do site').fill('a.com');
+    await lista(janela(), 'Navegador').selectOption('Vivaldi');
+    await lista(janela(), 'Perfil').selectOption('Jogos');
+    await janela().getByRole('button', {name: 'Usar'}).click();
+    await p.locator('#opcoes').getByText('Abrir site (Vivaldi)').waitFor();
+    await p.locator('#salvar').click();
+    await espera(() => ler().paginas[0].botoes.filter(b => b.em).map(b => [b.navegador, b.em]),
+      [['https://a.com', {id: 'vivaldi-stable', perfil: 'Profile 1'}]]);
+    await campo('testar').click();
+    const abriu = path.join(pasta, 'vivaldi');
+    for (let i = 0; i < 50 && !fs.existsSync(abriu); i++) await p.waitForTimeout(100);
+    assert.equal(fs.readFileSync(abriu, 'utf8'), '--profile-directory=Profile 1 https://a.com');
+    await campo('emNavegador').selectOption('');
+    await p.locator('#opcoes').getByText('Abrir site', {exact: true}).waitFor();
+    assert.equal(await campo('emPerfil').count(), 0);
+    for (let i = 0; i < 2; i++) await p.locator('#desfazer').click();
   });
 
   await etapa('arrastar', async () => {

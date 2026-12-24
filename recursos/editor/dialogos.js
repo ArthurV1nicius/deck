@@ -66,6 +66,31 @@ const listarApps = () => buscaApps ||= api('/api/apps', undefined, 30000).then(a
   throw e;
 });
 
+/** Navegadores do PC e os perfis deles. Lidos de novo a cada vez: a pessoa pode ter acabado de criar um perfil. */
+const listarNavegadores = async () => doc.catalogo.navegadores = await api('/api/navegadores');
+
+/** Escolha do navegador e, se ele tiver mais de um, do perfil. atual: {id, perfil}. mudou recebe o mesmo, ou null. */
+function escolhaDeNavegador(atual, primeira, mudou) {
+  const {lista} = doc.catalogo.navegadores, caixa = el('div', {class: 'navegadores'});
+  const seletor = (rotulo, opcoes, valor, onchange) => el('select', {'aria-label': rotulo, 'data-nome': 'em' + rotulo,
+    onchange: e => onchange(e.target.value)}, ...opcoes.map(([v, t]) => el('option', {value: v, selected: v === valor}, t)));
+  function desenhar({id = '', perfil = ''}) {
+    const n = lista.find(n => n.id === id), perfis = n?.perfis || [];
+    const p = perfis.find(p => p.id === perfil) || perfis.find(p => p.nome.toLowerCase() === perfil.toLowerCase());
+    const trocar = (novo, qual) => { desenhar(novo); caixa.children[qual].focus(); mudou(novo.id ? novo : null) };
+    caixa.replaceChildren(seletor('Navegador', [['', primeira], ...lista.map(n => [n.id, n.nome]),
+      ...(id && !n ? [[id, 'Não está neste PC']] : [])], id, id => trocar({id}, 0)));
+    if (perfis.length < 2 && !perfil) return;
+    const nomes = perfis.map(p => p.nome);
+    caixa.append(seletor('Perfil', [['', 'O navegador decide o perfil'], ...perfis.map(({id, nome}) =>
+      [id, nomes.filter(x => x === nome).length > 1 ? `${nome} (${id})` : nome]),
+    ...(perfil && !p ? [[perfil, `${perfil} (não existe)`]] : [])], p ? p.id : perfil,
+    perfil => trocar({id, ...(perfil && {perfil})}, 1)));
+  }
+  desenhar(atual || {});
+  return caixa;
+}
+
 // --- base das janelas ---
 /** Abre uma janela e espera. montar(janela, fechar) põe o conteúdo; fechar(valor) entrega a resposta. */
 function abrirJanela(titulo, classe, montar) {
@@ -249,9 +274,17 @@ function escolherAcao(b, emSequencia = false) {
     function mudou() {
       let v = c.value.trim();
       if (chave === 'navegador' && v && !v.split('/')[0].includes(':')) v = 'https://' + v;
-      j.escolher(v || chave === 'navegador' ? {[chave]: v} : null);
+      j.escolher(v || chave === 'navegador' ? {[chave]: v, ...(em && {em})} : null);
     }
+    let em = k === chave ? b.em : null;
     j.lado.append(el('label', {}, titulo, c), extra ? extra(v => { c.value = v; mudou() }, () => c.value) : '', nota(texto));
+    if (chave === 'navegador') {
+      const lugar = el('div', {class: 'onde'}, el('strong', {}, 'Abrir em'), nota('Procurando os navegadores…'));
+      j.lado.append(lugar);
+      listarNavegadores().then(() => lugar.lastChild.replaceWith(
+        escolhaDeNavegador(em, 'O navegador da aba Conexão', novo => { em = novo; mudou() })),
+      e => lugar.lastChild.replaceWith(nota(e.message, true)));
+    }
     mudou();
     c.focus();
   }
@@ -272,14 +305,14 @@ function escolherAcao(b, emSequencia = false) {
       if (k === 'passos') passos = b.passos;
       else if (k && !('painel' in b) && !('obs' in b) && !['mudo', 'microfone'].includes(b.volume)) {
         // A ação que o botão já tinha vira a primeira da lista.
-        const a = Object.fromEntries([k, 'modo', 'programa'].filter(c => c in b).map(c => [c, b[c]]));
+        const a = Object.fromEntries([k, 'modo', 'programa', 'em'].filter(c => c in b).map(c => [c, b[c]]));
         passos = [{...a, nome: cat.descrever(a)[0]}];
       }
       j.escolher({passos});
     },
     app: j => listaDeApps(j, a => ({app: a.id}), k === 'app' ? cat.app(b.app)?.id : null),
     navegador: j => campo(j, 'navegador', 'Endereço do site', 'https://www.exemplo.com',
-      'Abre no Brave, no perfil escolhido em Conexão. Deixe vazio para abrir só o navegador.'),
+      'Deixe vazio para abrir só o navegador.'),
     comando: j => campo(j, 'comando', 'Comando', exemploComando(),
       'Roda no computador como se você digitasse no terminal. Só use comandos que você conhece.'),
     abrir: j => campo(j, 'abrir', 'Arquivo ou pasta', '~/Documentos', 'Use ~ para a sua pasta pessoal.', botoesDeArquivo),

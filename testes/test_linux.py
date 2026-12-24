@@ -1,6 +1,9 @@
 """Leitura das respostas dos programas do Linux, sem precisar deles instalados."""
 import json
+import os
+import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -9,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import apoio
+import navegadores
 from acoes_comum import Escolha
 from config import Erro
 
@@ -89,9 +93,163 @@ class Acoes(unittest.TestCase):
             with self.subTest(url), mock.patch.object(self.a, "consultar", return_value=url):
                 self.assertRaises(Erro, self.a.ler_capa)
 
-    def test_sem_brave_usa_o_navegador_padrao(self):
-        with mock.patch.object(self.a, "achar_brave", side_effect=Erro("x")):
-            self.assertEqual(self.a.montar_navegador("https://a.com"), ["xdg-open", "https://a.com"])
+
+@unittest.skipIf(apoio.WINDOWS, "só no Linux")
+class Navegadores(unittest.TestCase):
+    """Os navegadores instalados e os perfis de cada um, em uma pasta pessoal de mentira."""
+    def setUp(self):
+        import acoes_linux
+        self.a, self.config = acoes_linux, {}
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        self.casa = Path(pasta.name)
+        limpo = {"HOME": str(self.casa), "XDG_DATA_DIRS": str(self.casa / "usr"), "XDG_CONFIG_HOME": "", "XDG_DATA_HOME": ""}
+        for p in (mock.patch.dict(os.environ, limpo), mock.patch("navegadores.ler_config", lambda: self.config),
+                  mock.patch.object(self.a, "consultar", lambda *c: self.padrao)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.padrao = ""
+
+    def instalar(self, ident, nome, comando, pasta="usr", extra="", tipo="text/html;x-scheme-handler/https;"):
+        arq = self.casa / pasta / "applications" / f"{ident}.desktop"
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        arq.write_text(f"[Desktop Entry]\nName={nome}\nExec={comando}\nMimeType={tipo}\n{extra}\n")
+
+    def chromium(self, pasta, **perfis):
+        d = self.casa / pasta
+        d.mkdir(parents=True)
+        (d / "Local State").write_text(json.dumps({"profile": {"info_cache": {
+            i.replace("_", " "): {"name": nome} for i, nome in perfis.items()}}}))
+
+    def firefox(self, pasta, **perfis):
+        d, ini = self.casa / pasta, "[General]\nVersion=2\n"
+        for n, (i, nome) in enumerate(perfis.items()):
+            (d / i).mkdir(parents=True)
+            (d / i / "prefs.js").touch()
+            ini += f"[Profile{n}]\nName={nome}\nIsRelative=1\nPath={i}\n"
+        (d / "profiles.ini").write_text(ini)
+        return d
+
+    def abrir(self, em=None, url="https://a.com"):
+        return self.a.montar_navegador(url, em)
+
+    def test_sem_escolha_usa_o_padrao_do_sistema(self):
+        self.instalar("vivaldi-stable", "Vivaldi", "/usr/bin/vivaldi-stable %U")
+        self.assertEqual(self.abrir(), ["xdg-open", "https://a.com"])
+        self.assertEqual(self.abrir(url=""), ["xdg-open", "https://duckduckgo.com"], "não dá para saber qual é o padrão")
+        self.padrao = "vivaldi-stable.desktop\n"
+        self.assertEqual(self.abrir(), ["xdg-open", "https://a.com"])
+        self.assertEqual(self.abrir(url=""), ["/usr/bin/vivaldi-stable"], "sem site, abre só o navegador")
+
+    def test_lista(self):
+        self.instalar("google-chrome", "Google Chrome", "/usr/bin/google-chrome-stable %U")
+        self.instalar("com.google.Chrome", "Google Chrome", "/usr/bin/google-chrome-stable %U", extra="NoDisplay=true")
+        self.instalar("vlc", "VLC", "vlc %U", tipo="video/mp4;x-scheme-handler/rtsp;")
+        self.instalar("quebrado", "Quebrado", 'x "sem fim')
+        self.instalar("novo", "Navegador Desconhecido", "env A=1 /opt/novo --x %u")
+        self.instalar("novo", "Meu", "/opt/meu %u", pasta=".local/share")
+        self.assertEqual([(n["nome"], n["comando"]) for n in self.a.instalados()],
+                         [("Google Chrome", ["/usr/bin/google-chrome-stable"]), ("Meu", ["/opt/meu"])])
+        self.padrao = "com.google.Chrome.desktop"
+        self.assertEqual(self.a.navegador_padrao()["nome"], "Google Chrome", "o padrão pode ser um atalho escondido")
+
+    def test_perfis_de_cada_navegador(self):
+        fp = "/usr/bin/flatpak run --branch=stable --command=x --file-forwarding {} @@u %U @@"
+        casos = (  # nome no menu, comando, pasta dos perfis, família
+            ("Google Chrome", "/usr/bin/google-chrome-stable %U", ".config/google-chrome", "c"),
+            ("Chromium Web Browser", "/usr/bin/chromium-browser %U", ".config/chromium", "c"),
+            ("Microsoft Edge", "/usr/bin/microsoft-edge-stable %U", ".config/microsoft-edge", "c"),
+            ("Brave", "/usr/bin/brave-browser-stable %U", ".config/BraveSoftware/Brave-Browser", "c"),
+            ("Vivaldi", "/usr/bin/vivaldi-stable %U", ".config/vivaldi", "c"),
+            ("Helium", "helium %U", ".config/net.imput.helium", "c"),
+            ("Helium", "/home/x/AppImages/gearlever_1a2b.appimage %U", ".config/net.imput.helium", "c"),
+            ("Edge Flatpak", fp.format("com.microsoft.Edge"), ".var/app/com.microsoft.Edge/config/microsoft-edge", "c"),
+            ("Chromium snap", "/snap/bin/chromium %U", "snap/chromium/common/chromium", "c"),
+            ("Firefox", "firefox %u", ".mozilla/firefox", "f"),
+            ("Firefox ESR", "/usr/lib/firefox-esr/firefox-esr %u", ".mozilla/firefox", "f"),
+            ("Firefox novo", "firefox %u", ".config/mozilla/firefox", "f"),
+            ("Firefox snap", "env BAMF_DESKTOP_FILE_HINT=/x/firefox_firefox.desktop /snap/bin/firefox %u",
+             "snap/firefox/common/.mozilla/firefox", "f"),
+            ("Zen Browser", "/opt/zen/zen %u", ".config/zen", "f"),
+            ("LibreWolf", "/usr/share/librewolf/librewolf %u", ".librewolf", "f"),
+            ("Floorp", "floorp %u", ".floorp", "f"),
+            ("Waterfox", "/opt/waterfox/waterfox %u", ".waterfox", "f"),
+        )
+        for nome, comando, pasta, familia in casos:
+            with self.subTest(nome, comando=comando):
+                self.instalar("n", nome, comando)
+                criar = self.chromium if familia == "c" else self.firefox
+                criar(pasta, Default="Pessoal", Profile_2="Trabalho")
+                esperado = "Profile 2" if familia == "c" else "Profile_2"
+                self.assertEqual(navegadores.ler_perfis(self.a.instalados()[0]), {"Default": "Pessoal", esperado: "Trabalho"})
+                args = self.abrir({"id": "n", "perfil": "trabalho"})
+                self.assertEqual(args[-1], "https://a.com")
+                self.assertEqual(args[-2], f"--profile-directory={esperado}" if familia == "c"
+                                 else str(self.casa / pasta / esperado))
+                shutil.rmtree(self.casa / Path(pasta).parts[0])
+
+    def test_firefox_no_flatpak_ve_a_pasta_em_outro_lugar(self):
+        self.instalar("org.mozilla.firefox", "Firefox", "/usr/bin/flatpak run --command=firefox org.mozilla.firefox @@u %u @@")
+        self.firefox(".var/app/org.mozilla.firefox/.mozilla/firefox", abc="Casa", xyz="Jogos")
+        self.assertEqual(self.abrir({"id": "org.mozilla.firefox", "perfil": "xyz"}), [
+            "/usr/bin/flatpak", "run", "--command=firefox", "org.mozilla.firefox",
+            "--profile", str(self.casa / ".mozilla/firefox/xyz"), "https://a.com"])
+
+    def test_perfis_novos_do_firefox(self):
+        """Os criados pelo menu do Firefox ficam em um banco de dados, e o que nunca foi aberto não aparece."""
+        self.instalar("firefox", "Firefox", "firefox %u")
+        d = self.firefox(".mozilla/firefox", abc="default-release", velho="default")
+        (d / "velho/prefs.js").unlink()
+        ini = d / "profiles.ini"
+        ini.write_text(ini.read_text().replace("Path=abc", "Path=abc\nStoreID=1f"))
+        (d / "Profile Groups").mkdir()
+        (d / "novo").mkdir()
+        banco = sqlite3.connect(d / "Profile Groups/1f.sqlite")
+        banco.execute("CREATE TABLE Profiles (id INTEGER, path TEXT, name TEXT)")
+        banco.executemany("INSERT INTO Profiles VALUES (?, ?, ?)", [(1, "abc", "Pessoal"), (2, "novo", "Trabalho"), (3, "x", "X")])
+        banco.commit()
+        banco.close()
+        self.assertEqual(navegadores.ler_perfis(self.a.instalados()[0]), {"abc": "Pessoal", "novo": "Trabalho"})
+        (d / "Profile Groups/1f.sqlite").write_bytes(b"quebrado" * 200)
+        self.assertEqual(navegadores.ler_perfis(self.a.instalados()[0]), {"abc": "default-release"})
+
+    def test_qual_escolha_vale(self):
+        for i in ("edge", "zen"):
+            self.instalar(i, i, f"/opt/{i} %u")
+        self.config = {"navegador": {"id": "edge"}}
+        self.assertEqual(self.abrir()[0], "/opt/edge")
+        self.assertEqual(self.abrir({"id": "zen"})[0], "/opt/zen", "a do botão vale mais")
+        self.assertEqual(self.abrir({"id": "sumiu"})[0], "/opt/edge")
+        self.config = {"navegador": {"id": "sumiu"}}
+        self.assertEqual(self.abrir()[0], "xdg-open")
+        self.assertFalse(navegadores.situacao(self.a.instalados)[0])
+
+    def test_quem_ja_usava_o_brave_continua_nele(self):
+        self.instalar("brave", "Brave", "brave %U")
+        self.instalar("brave-origin", "Brave Origin", "brave-origin %U")
+        self.chromium(".config/BraveSoftware/Brave-Browser", Default="Pessoal")
+        self.config = {"perfil_brave": "pessoal"}
+        self.assertEqual(self.abrir(), ["brave", "--profile-directory=Default", "https://a.com"])
+        self.chromium(".config/BraveSoftware/Brave-Origin", Default="A", Profile_1="Pessoal")
+        self.assertEqual(self.abrir(), ["brave-origin", "--profile-directory=Profile 1", "https://a.com"])
+        dados = navegadores.para_o_editor(self.a.instalados, self.a.navegador_padrao)
+        self.assertEqual(dados["atual"], {"id": "brave-origin", "perfil": "pessoal"})
+        self.config = {"perfil_brave": "pessoal", "navegador": {"id": "brave"}}
+        self.assertEqual(self.abrir(), ["brave", "https://a.com"], "a escolha nova vale mais")
+        self.config = {"perfil_brave": ""}
+        self.assertEqual(self.abrir(), ["brave-origin", "https://a.com"])
+        shutil.rmtree(self.casa / ".config/BraveSoftware")
+        self.assertEqual(self.abrir(), ["xdg-open", "https://a.com"])
+
+    def test_perfil_apagado_da_mensagem(self):
+        self.instalar("vivaldi", "Vivaldi", "vivaldi %U")
+        self.chromium(".config/vivaldi", Default="Casa", Profile_1="Jogos")
+        self.config = {"navegador": {"id": "vivaldi", "perfil": "Trabalho"}}
+        with self.assertRaisesRegex(Erro, 'Sem perfil "Trabalho" no Vivaldi. Existem: Casa, Jogos'):
+            self.abrir()
+        self.assertEqual(navegadores.situacao(self.a.instalados)[0], False)
+        (self.casa / ".config/vivaldi/Local State").write_text("{")
+        self.assertEqual(navegadores.ler_perfis(self.a.instalados()[0]), {})
 
 
 @unittest.skipIf(apoio.WINDOWS, "só no Linux")

@@ -3,6 +3,7 @@ import glob
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -12,9 +13,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
+import navegadores
 import pacotes
 import som_linux as som
-from acoes_comum import TECLAS, criar_apertar, escolha, obs, pasta_perfil, perfis_brave
+from acoes_comum import TECLAS, criar_apertar, escolha, obs
 from comum import consultar
 from config import Erro
 from obs_ws import ErroOBS
@@ -34,13 +36,27 @@ SPOTIFY = {
 }
 REPETIR = {"None": "Playlist", "Playlist": "Track", "Track": "None"}
 CAPAS = (".scdn.co", ".spotifycdn.com")  # únicos sites de onde o deck baixa capas
-# Comando e pasta de perfis de cada Brave; o primeiro instalado é o usado.
-BRAVES = {
-    "brave-origin": "Brave-Origin", "brave-origin-stable": "Brave-Origin",
-    "brave-origin-beta": "Brave-Origin-Beta", "brave-origin-nightly": "Brave-Origin-Nightly",
-    "brave": "Brave-Browser", "brave-browser": "Brave-Browser",
-    "brave-browser-stable": "Brave-Browser",
-}
+# Programas e Flatpaks de cada navegador, e onde ficam os perfis: na pasta de configuração ou, com ponto, na pessoal.
+# Um navegador que não está aqui também pode ser escolhido; só os perfis dele não aparecem.
+PERFIS = {nome: pastas.split() for nomes, pastas in (
+    ("google-chrome com.google.Chrome", "google-chrome"),
+    ("google-chrome-beta", "google-chrome-beta"), ("google-chrome-unstable", "google-chrome-unstable"),
+    ("chromium chromium-browser org.chromium.Chromium io.github.ungoogled_software.ungoogled_chromium", "chromium"),
+    ("microsoft-edge com.microsoft.Edge", "microsoft-edge"),
+    ("microsoft-edge-beta", "microsoft-edge-beta"), ("microsoft-edge-dev", "microsoft-edge-dev"),
+    ("brave brave-browser com.brave.Browser", "BraveSoftware/Brave-Browser"),
+    ("brave-browser-beta", "BraveSoftware/Brave-Browser-Beta"),
+    ("brave-browser-nightly", "BraveSoftware/Brave-Browser-Nightly"),
+    ("brave-origin", "BraveSoftware/Brave-Origin"), ("brave-origin-beta", "BraveSoftware/Brave-Origin-Beta"),
+    ("brave-origin-nightly", "BraveSoftware/Brave-Origin-Nightly"),
+    ("vivaldi com.vivaldi.Vivaldi", "vivaldi"), ("vivaldi-snapshot", "vivaldi-snapshot"),
+    ("helium helium-browser", "net.imput.helium"),
+    ("firefox org.mozilla.firefox", ".mozilla/firefox mozilla/firefox"),
+    ("zen zen-browser app.zen_browser.zen", ".zen zen"),
+    ("librewolf io.gitlab.librewolf-community", ".librewolf librewolf"),
+    ("floorp one.ablaze.floorp", ".floorp floorp"),
+    ("waterfox net.waterfox.waterfox", ".waterfox waterfox"),
+) for nome in nomes.split()}
 # Nomes curtos aceitos em "app": arquivos .desktop possíveis (pacote ou Flatpak)
 # e, se nenhum estiver instalado, o site equivalente.
 APPS = {
@@ -60,29 +76,6 @@ JANELA = {
     "minimizar_tudo": ("Show Desktop", None, "super+d"),
     "fechar": ("Window Close", ["killactive"], "alt+f4"),
 }
-def achar_brave():
-    """Devolve (comando, pasta de configuração) do Brave."""
-    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    for nome, pasta in BRAVES.items():
-        if shutil.which(nome):
-            return [nome], base / "BraveSoftware" / pasta
-    dados = Path.home() / ".var/app/com.brave.Browser"
-    if dados.is_dir() and shutil.which("flatpak"):
-        return (["flatpak", "run", "com.brave.Browser"],
-                dados / "config/BraveSoftware/Brave-Browser")
-    raise Erro("Não encontrei o Brave no PC")
-
-
-def montar_navegador(url=""):
-    try:
-        comando, config_brave = achar_brave()
-    except Erro:  # sem Brave: usa o navegador padrão
-        return ["xdg-open", url or "https://duckduckgo.com"]
-    perfil = pasta_perfil(config_brave)
-    return [*comando, *([f"--profile-directory={perfil}"] if perfil else []),
-            *([url] if url else [])]
-
-
 def pastas_apps():
     casa = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     dirs = [casa, casa / "flatpak/exports/share", Path("/var/lib/flatpak/exports/share")]
@@ -100,8 +93,70 @@ def achar_desktop(ids):
     return None
 
 
+def _pastas_dos_perfis(args, nome):
+    """Onde um navegador guarda os perfis, pelo comando e pelo nome no menu: (a pasta, a mesma vista por ele)."""
+    casa, flatpak = Path.home(), os.path.basename(args[0]) == "flatpak"
+    # O nome no menu serve para os AppImages, em que o arquivo pode se chamar de qualquer jeito.
+    for a in (*(a for a in args if "=" not in a), nome.lower().replace(" ", "-")):
+        programa = os.path.basename(a).removesuffix("-stable")
+        # firefox-esr, firefox-developer-edition e outros usam a mesma pasta.
+        pastas = PERFIS.get("firefox" if programa.startswith("firefox") else programa)
+        if not pastas:
+            continue
+        bases = [casa, Path(os.environ.get("XDG_CONFIG_HOME") or casa / ".config")]
+        if flatpak:
+            bases = [casa / ".var/app" / a, casa / ".var/app" / a / "config"]
+        elif a.startswith("/snap/"):
+            bases = [casa / "snap" / programa / p for p in ("common", "current", "current/.config")]
+        pasta = navegadores.achar_pasta(b / p for b in bases for p in pastas)
+        # Dentro do Flatpak, as pastas com ponto aparecem na pasta pessoal.
+        if pasta and flatpak and pasta.relative_to(bases[0]).parts[0].startswith("."):
+            return pasta, casa / pasta.relative_to(bases[0])
+        return pasta, pasta
+    return None, None
+
+
+def _ler_navegador(arq):
+    """O navegador de um arquivo .desktop, ou None se ele não abre links."""
+    c = ler_desktop(arq)
+    if "x-scheme-handler/https" not in c.get("MimeType", "").split(";") or c.get("Hidden") == "true":
+        return None
+    try:
+        args = shlex.split(c.get("Exec", ""))
+    except ValueError:
+        return None
+    # %u é o lugar do endereço, e @@u marca o mesmo no Flatpak: aqui ele vai sempre no fim.
+    args = [a for a in args if not re.fullmatch(r"%[a-zA-Z]|@@u?", a)]
+    if not args or not c.get("Name"):
+        return None
+    pasta, por_dentro = _pastas_dos_perfis(args, c["Name"])
+    return {"id": arq.stem, "nome": c["Name"], "comando": args, "pasta": pasta, "por_dentro": por_dentro,
+            "escondido": c.get("NoDisplay") == "true"}
+
+
+def instalados():
+    """Os navegadores do PC: os aplicativos que se oferecem para abrir links."""
+    arquivos = {}
+    for d in pastas_apps():
+        for arq in d.glob("*.desktop") if d.is_dir() else []:
+            arquivos.setdefault(arq.stem, arq)  # a pasta que vem antes vale mais
+    achados = [n for arq in arquivos.values() if (n := _ler_navegador(arq)) and not n["escondido"]]
+    return sorted(achados, key=lambda n: (n["nome"].casefold(), n["id"]))
+
+
+def navegador_padrao():
+    ident = (consultar("xdg-mime", "query", "default", "x-scheme-handler/https") or "").strip().removesuffix(".desktop")
+    arq = achar_desktop([ident]) if ident else None
+    return _ler_navegador(Path(arq)) if arq else None
+
+
+def montar_navegador(url="", em=None):
+    return (navegadores.comando(instalados, navegador_padrao, url, em)
+            or ["xdg-open", url or "https://duckduckgo.com"])
+
+
 def achar_app_web(nome):
-    """Acha um site instalado como aplicativo pelo Brave.
+    """Acha um site instalado como aplicativo por um navegador.
 
     Se houver mais de um, prefere o do navegador e perfil configurados.
     """
@@ -117,13 +172,13 @@ def achar_app_web(nome):
                 achados.append((str(arq), texto))
     if len(achados) > 1:
         try:
-            comando, config_brave = achar_brave()
-            perfil = pasta_perfil(config_brave)
+            navegador, perfil = navegadores.escolher(instalados)
+            do_perfil = navegadores.argumentos(navegador, perfil)[:1] if navegador else []
         except Erro:
             return achados[0][0]
-        padrao = rf"--profile-directory=\"?{re.escape(perfil or '')}[\"\s]"
-        achados.sort(key=lambda a: (f"/{comando[-1]}" in a[1],
-                                    bool(re.search(padrao, a[1]))), reverse=True)
+        if navegador:  # aspas à parte: o arquivo pode ter --profile-directory="Profile 1"
+            quais = [*navegador["comando"][-1:], *do_perfil]
+            achados.sort(key=lambda a: [q in a[1].replace('"', "") for q in quais], reverse=True)
     return achados[0][0] if achados else None
 
 
@@ -301,7 +356,7 @@ def montar(b):
         if "app" in b:
             return montar_app(b["app"])
         if "navegador" in b:
-            return montar_navegador(b["navegador"])
+            return montar_navegador(b["navegador"], b.get("em"))
         if "spotify" in b:
             return montar_spotify(b["spotify"])
         if "abrir" in b:
@@ -512,15 +567,9 @@ def diagnostico():
         itens.append(item("OBS Studio", True, "Conectado"))
     except ErroOBS as e:
         itens.append(item("OBS Studio", None, str(e)))
-    perfis = []
-    try:
-        config_brave = achar_brave()[1]
-        perfis = list(perfis_brave(config_brave).values())
-        pasta_perfil(config_brave)
-        itens.append(item("Brave", True, "Encontrado"))
-    except Erro as e:
-        itens.append(item("Brave", False if perfis else None, str(e)))
-    return {"itens": itens, "perfis": perfis}
+    ok, detalhe = navegadores.situacao(instalados)
+    itens.append(item("Navegador", ok, detalhe))
+    return {"itens": itens}
 
 
 def resolver(qual):

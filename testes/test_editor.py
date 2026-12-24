@@ -75,6 +75,17 @@ class Catalogo(unittest.TestCase):
                       botoes=[b for b, _ in casos])
         self.assertEqual(nomes, [n for _, n in casos])
 
+    def test_nomes_do_navegador_escolhido(self):
+        nomes = ("Zen Browser", "Helium", "Brave Web Browser", "Microsoft Edge")
+        botoes = [{"navegador": "", "em": {"id": n}} for n in nomes] + [{"navegador": "https://a.com", "em": {"id": "Helium"}}]
+        r = rodar("""const c = new Catalogo();
+            c.navegadores = {lista: dados.nomes.map(nome => ({id: nome, nome, perfis: []}))};
+            return dados.botoes.map(b => [c.sugestao(b).nome, c.sugestao(b).icone, c.descrever(b)[0]])""",
+                  nomes=nomes, botoes=botoes)
+        self.assertEqual(r, [["Zen", "logo:zenbrowser", "Abrir o Zen Browser"], ["Helium", "logo:heliumbrowser", "Abrir o Helium"],
+                             ["Brave", "logo:brave", "Abrir o Brave Web Browser"],
+                             ["Microsoft Edge", "globo", "Abrir o Microsoft Edge"], ["A", "globo", "Abrir site (Helium)"]])
+
     def test_todo_botao_padrao_tem_descricao(self):
         botoes = [b for p in ler("botoes-padrao.json") + ler("modelos.json") for b in p["botoes"]]
         for b, (texto, icone) in zip(botoes, rodar(
@@ -200,7 +211,7 @@ class Mudancas(unittest.TestCase):
         programa.validar(c)
 
     def test_exportar_e_importar(self):
-        c = {"perfil_brave": "Casa", "novidades": 4, "paginas": [
+        c = {"navegador": {"id": "zen"}, "novidades": 4, "paginas": [
             {"nome": "A", "id": "a1", "programas": ["obs"], "botoes": [apoio.botao(0, tela="f1"), apoio.botao(2, tela="a1")]},
             {"nome": "F", "id": "f1", "pasta": True, "botoes": [apoio.botao(0, passos=[{"tela": "a1"}, {"app": "x"}])]}]}
         tudo, uma, juntou, trocou, voltou = rodar(ABRIR + """
@@ -211,7 +222,7 @@ class Mudancas(unittest.TestCase):
             const trocou = structuredClone(d.cfg);
             d.desfazer(); d.desfazer();
             return [tudo, so, juntou, trocou, d.cfg]""", c=c)
-        self.assertEqual(tudo, {k: c[k] for k in ("perfil_brave", "paginas")})
+        self.assertEqual(tudo, {"paginas": c["paginas"]}, "o navegador escolhido é deste PC")
         self.assertEqual([len(u["paginas"][0]["botoes"]) for u in uma], [1, 1], "sai só o que abre outra tela")
         self.assertEqual(uma[1]["paginas"][0]["botoes"][0]["passos"], [{"app": "x"}])
         for x in (*uma, juntou, trocou):
@@ -221,7 +232,7 @@ class Mudancas(unittest.TestCase):
         a, f = juntou["paginas"][2:]
         self.assertEqual((a["botoes"][0]["tela"], a["botoes"][1]["tela"]), (f["id"], a["id"]), "abrem as cópias")
         self.assertNotIn("programas", a, "o programa continua abrindo a tela que já tinha")
-        self.assertEqual((trocou["novidades"], trocou["perfil_brave"], len(trocou["paginas"])), (4, "", 1))
+        self.assertEqual((trocou["novidades"], trocou["navegador"], len(trocou["paginas"])), (4, {"id": "zen"}, 1))
         self.assertEqual(voltou, c)
 
     def test_apagar_tela_tira_o_que_a_abria(self):

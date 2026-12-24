@@ -31,6 +31,7 @@ import conexao
 import config
 import foco
 import grade
+import navegadores
 import sequencia
 from acoes_comum import TECLAS, validar_acao
 from config import BLOQUEAR, RAIZ, RECURSOS, WINDOWS, Erro
@@ -97,6 +98,8 @@ def validar(c):
         raise Erro("Há um caractere inválido em um dos textos") from None
     if not isinstance(c.get("perfil_brave", ""), str):
         raise Erro("Perfil do Brave inválido")
+    if "navegador" in c:
+        navegadores.validar(c["navegador"])
     for p in c["paginas"]:
         if not isinstance(p, dict) or not isinstance(p.get("botoes"), list):
             raise Erro("Tela inválida")
@@ -246,6 +249,8 @@ class Programa(BaseHTTPRequestHandler):
                     "paineis": {**grade.PAINEIS, "cenas": grade.CENAS}})
             elif url.path == "/api/apps":
                 self.responder(200, acoes.listar_apps())
+            elif url.path == "/api/navegadores":
+                self.responder(200, navegadores.para_o_editor(acoes.instalados, acoes.navegador_padrao))
             elif url.path == "/api/saidas":
                 self.responder(200, som.saidas())
             elif url.path == "/api/cidades":

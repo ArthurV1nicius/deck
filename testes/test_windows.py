@@ -1,10 +1,18 @@
 """Os módulos do Windows, com o Windows de verdade. São pulados no Linux."""
 import ctypes
+import json
 import os
+import subprocess
+import tempfile
+import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from unittest import mock
 
 import apoio
+import navegadores
 from config import Erro
 
 
@@ -36,6 +44,75 @@ class Windows(unittest.TestCase):
         self.assertTrue(all(arq.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" for arq in icones))
         self.assertIsNone(self.a.achar_icone("nao-existe"))
         self.assertIsNone(self.a.achar_app("nao-existe"))
+
+    def test_perfis_de_cada_navegador(self):
+        casos = (  # onde o programa fica, onde ficam os perfis
+            (r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Local/Google/Chrome/User Data"),
+            (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "Local/Microsoft/Edge/User Data"),
+            (r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+             "Local/BraveSoftware/Brave-Browser/User Data"),
+            (r"C:\Users\x\AppData\Local\Vivaldi\Application\vivaldi.exe", "Local/Vivaldi/User Data"),
+            (r"C:\Users\x\AppData\Local\imput\Helium\Application\chrome.exe", "Local/imput/Helium/User Data"),
+            (r"C:\Program Files\Mozilla Firefox\firefox.exe", "Roaming/Mozilla/Firefox"),
+            (r"C:\Program Files\Zen Browser\zen.exe", "Roaming/zen"),
+            (r"C:\Program Files\LibreWolf\librewolf.exe", "Roaming/librewolf"),
+            (r"C:\Program Files\Ablaze Floorp\floorp.exe", "Roaming/Floorp"),
+            (r"C:\Program Files\Waterfox\waterfox.exe", "Roaming/Waterfox"),
+        )
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.dict(
+                os.environ, LOCALAPPDATA=str(Path(pasta, "Local")), APPDATA=str(Path(pasta, "Roaming"))):
+            for _, perfis in casos:
+                Path(pasta, perfis).mkdir(parents=True)
+                Path(pasta, perfis, navegadores.CHROMIUM if "Local" in perfis else navegadores.FIREFOX).touch()
+            for exe, perfis in casos:
+                with self.subTest(exe):
+                    achada = self.a._pasta_dos_perfis(Path(exe))
+                    self.assertTrue(achada and achada.samefile(Path(pasta, perfis)), achada)
+
+    @unittest.skipUnless(os.environ.get("CI"), "abriria os navegadores do seu PC")
+    def test_abre_em_cada_navegador(self):
+        """Os navegadores de verdade: abre um site em cada um e, no segundo pedido, em um perfil dele."""
+        pedidos, chegou = [], threading.Condition()
+
+        class Site(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                with chegou:
+                    pedidos.append(self.path)
+                    chegou.notify_all()
+
+            def log_message(self, *_):
+                pass
+
+        site = HTTPServer(("127.0.0.1", 0), Site)
+        threading.Thread(target=site.serve_forever, daemon=True).start()
+        self.addCleanup(site.server_close)
+        self.addCleanup(site.shutdown)
+        achados = {Path(n["comando"][0]).stem.lower(): n["id"] for n in self.a.instalados()}
+        print("\nnavegadores:", achados, "padrão:", self.a.navegador_padrao())
+        self.assertLessEqual({"chrome", "msedge", "firefox"}, set(achados))
+
+        def abrir(caminho, em):
+            self.a.abrir_navegador(f"http://127.0.0.1:{site.server_port}{caminho}", em)
+            with chegou:
+                self.assertTrue(chegou.wait_for(lambda: caminho in pedidos, 60), f"não abriu {caminho}")
+
+        for programa in ("chrome", "msedge", "firefox"):
+            with self.subTest(programa):
+                self.addCleanup(subprocess.run, ["taskkill", "/f", "/im", f"{programa}.exe"], capture_output=True)
+                abrir(f"/{programa}", {"id": achados[programa]})
+                fim = time.monotonic() + 20  # a lista de perfis é gravada um pouco depois de abrir
+                while not (perfis := navegadores.ler_perfis(self.navegador(programa))) and time.monotonic() < fim:
+                    time.sleep(.5)
+                print(programa, json.dumps(perfis))
+                self.assertTrue(perfis, "nenhum perfil")
+                abrir(f"/{programa}/perfil", {"id": achados[programa], "perfil": next(iter(perfis.values()))})
+                with self.assertRaisesRegex(Erro, "Sem perfil"):
+                    self.a.abrir_navegador("", {"id": achados[programa], "perfil": "não existe"})
+
+    def navegador(self, programa):
+        return next(n for n in self.a.instalados() if Path(n["comando"][0]).stem.lower() == programa)
 
     def test_processos_e_janelas(self):
         eu = self.c.caminho_do_processo(os.getpid())

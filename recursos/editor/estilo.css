@@ -148,6 +148,8 @@ dialog .qr{align-self:center}
 .itens li{display:grid;grid-template-columns:minmax(0,1fr) 170px 190px;align-items:center;gap:14px;padding:9px 0}
 .itens li>:nth-child(3){justify-self:end;max-width:100%}
 .itens strong{font-weight:600}
+.navegadores{display:flex;flex-direction:column;gap:6px;min-width:0}.navegadores select{width:100%}
+.onde{display:flex;flex-direction:column;gap:6px;font-size:14px}.onde strong{font-weight:600}
 .situacao{font-size:14px;color:var(--suave)}.situacao.ok::before{color:var(--ok)}.situacao.falta{color:var(--alerta)}
 
 .comandos{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto}

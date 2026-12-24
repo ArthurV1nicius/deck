@@ -43,6 +43,7 @@ async function entrar() {
   $('programa').hidden = false;
   buscarSons();
   listarApps().then(refazer, () => {});
+  listarNavegadores().then(refazer, () => {});
   vigiar();
   setInterval(vigiar, 4000);
   setInterval(() => !arrasto && doc.pagina.botoes.some(b => b.painel === 'relogio') && desenharCelular(), 1000);
@@ -609,6 +610,10 @@ function opcoesBotao(b) {
         : 'Usa a primeira que o Deck encontrar no OBS. Clique para escolher.')),
     !pronta && tem(campos, k) && campoDoBotao(k, ...campos[k]),
     !pronta && k === 'navegador' && nota('Vazio abre só o navegador.'),
+    k === 'navegador' && doc.catalogo.navegadores.lista.length > 0 && grupo('Abrir em',
+      escolhaDeNavegador(b.em, 'O navegador da aba Conexão', em => doc.mudar(() => {
+        doc.pagina.botoes[doc.sel] = doc.comAcao(b, {navegador: b.navegador, ...(b.segurar && {segurar: true}), ...(em && {em})});
+      }))),
     !pronta && k === 'teclas' && grupo('Atalho', gravador(b.teclas, v => v && doc.mudar(() => doc.botao.teclas = v))),
     k === 'passos' && opcoesPassos(b),
     interruptor('segurar', 'Segurar para acionar', live ? 'Sempre ligado quando mexe na live.'
@@ -720,7 +725,8 @@ async function mostrarConexao() {
   const c = $('conexao');
   if (!c.children.length) c.append(el('p', {class: 'espera'}, 'Verificando…'));
   let d, cel;
-  try { [d, cel] = await Promise.all([api('/api/situacao', undefined, 20000), api('/api/celular')]) } catch (e) {
+  try { [d, cel] = await Promise.all([api('/api/situacao', undefined, 20000), api('/api/celular'),
+    listarNavegadores()]) } catch (e) {
     return c.replaceChildren(el('p', {class: 'espera'}, e.message),
       el('p', {class: 'espera'}, el('button', {onclick: mostrarConexao}, 'Tentar de novo')));
   }
@@ -741,7 +747,7 @@ async function mostrarConexao() {
     el('section', {class: 'itens', id: 'celulares'}, el('h2', {}, 'Celulares conectados'), d.celulares.length
       ? el('ul', {}, ...d.celulares.map(celularConectado)) : nota('Nenhum ainda. Leia o código do Wi-Fi ou ligue o cabo.'),
     d.celulares.length > 0 && nota('O mesmo celular aparece duas vezes se for usado pelo cabo e pelo Wi-Fi.')),
-    el('section', {class: 'itens'}, el('h2', {}, 'O que o Deck usa'), el('ul', {}, ...d.itens.map(i => itemUsado(i, d))),
+    el('section', {class: 'itens'}, el('h2', {}, 'O que o Deck usa'), el('ul', {}, ...d.itens.map(itemUsado)),
       verificar),
     el('section', {class: 'itens'}, el('h2', {}, 'Neste PC'),
       d.inicio !== null && interruptor('inicio', 'Ligar o Deck junto com o PC', '', d.inicio, mudarInicio),
@@ -773,7 +779,7 @@ const mostrarCertificado = cert => abrirJanela('Tirar o aviso do navegador', 'pe
     + 'local. Instale apenas em celulares seus.'),
   rodape(el('button', {onclick: () => fechar(null)}, 'Fechar'))));
 
-function itemUsado(i, d) {
+function itemUsado(i) {
   const [classe, estado] = i.ok ? ['ok', 'Pronto'] : i.ok === null ? ['sem', 'Opcional'] : ['falta', 'Precisa de atenção'];
   let extra = '';
   if (i.comando) extra = el('button', {onclick: () => copiar(i.comando)}, 'Copiar comando');
@@ -783,14 +789,17 @@ function itemUsado(i, d) {
     try { await api('/api/resolver', {qual: i.resolver}, 180000); avisar('Pronto') } catch (x) { avisar(x.message, true) }
     mostrarConexao();
   }}, i.botao || 'Ligar serviço');
-  else if (i.nome === 'Brave' && d.perfis.length) {
-    const atual = doc.cfg.perfil_brave || '', nomes = [...new Set([...d.perfis, ...(atual ? [atual] : [])])]
-      .filter((p, n, l) => l.findIndex(q => q.toLowerCase() === p.toLowerCase()) === n);
-    extra = el('select', {'aria-label': 'Perfil do Brave', onchange: e => {
-      doc.mudar(() => doc.cfg.perfil_brave = e.target.value);
-      avisar('Clique em Salvar para usar este perfil');
-    }}, ...[['', 'Último perfil usado'], ...nomes.map(p => [p, p])].map(([v, t]) =>
-      el('option', {value: v, selected: v.toLowerCase() === atual.toLowerCase()}, t)));
+  else if (i.nome === 'Navegador') {
+    const {padrao, atual} = doc.catalogo.navegadores;
+    // Sem escolha feita aqui, vale o que o Deck está usando: pode ser o Brave, de uma versão anterior.
+    extra = escolhaDeNavegador(doc.cfg.navegador || ('perfil_brave' in doc.cfg ? atual : null),
+      'Padrão do sistema' + (padrao && ` (${padrao})`), novo => {
+        doc.mudar(() => {
+          delete doc.cfg.perfil_brave;
+          if (novo) doc.cfg.navegador = novo; else delete doc.cfg.navegador;
+        });
+        avisar('Clique em Salvar para usar este navegador');
+      });
   }
   return el('li', {}, el('div', {}, el('strong', {}, i.nome), nota(i.detalhe + (i.comando ? ': ' + i.comando : ''))),
     el('span', {class: 'situacao ' + classe}, estado), extra);
